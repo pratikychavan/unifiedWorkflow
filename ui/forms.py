@@ -1,12 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-from ui.schema_forms import (
-    EXECUTION_MODE_CHOICES,
-    FIELD_TYPE_CHOICES,
-    TRANSITION_MODE_CHOICES,
-)
-
 
 class LoginForm(AuthenticationForm):
     username = forms.CharField(
@@ -59,7 +53,6 @@ class EventIngestForm(forms.Form):
     idempotency_key = forms.CharField(max_length=255)
 
 
-# Re-export for templates
 __all__ = [
     "LoginForm",
     "TransitionForm",
@@ -68,7 +61,4 @@ __all__ = [
     "FlowMetaForm",
     "LinkForm",
     "EventIngestForm",
-    "FIELD_TYPE_CHOICES",
-    "EXECUTION_MODE_CHOICES",
-    "TRANSITION_MODE_CHOICES",
 ]

@@ -3,8 +3,6 @@ from __future__ import annotations
 import json
 
 from django.contrib import messages
-from django.http import HttpResponse
-from django.shortcuts import render
 
 from common.exceptions import ConflictError, StaleRevisionError, ValidationFailedError
 
@@ -34,13 +32,3 @@ def handle_domain_error(request, exc: Exception) -> None:
         messages.error(request, f"{exc}{suffix}")
     else:
         messages.error(request, str(exc))
-
-
-def htmx_redirect(url: str) -> HttpResponse:
-    response = HttpResponse(status=204)
-    response["HX-Redirect"] = url
-    return response
-
-
-def render_flash(request) -> HttpResponse:
-    return render(request, "ui/partials/flash.html")

@@ -18,7 +18,8 @@ class TaskInstance(UUIDModel):
         GovernanceFlowVersion, on_delete=models.PROTECT, related_name="task_instances"
     )
     data = models.JSONField(default=dict)
-    # Per-state pipeline bindings: {bindings: {StateKey: {pipeline_key, output_field_map, auto_transitions}}}
+    # Per-state UDF bindings:
+    # {bindings: {StateKey: {udf_key, input_mapping, output_field_map, auto_transitions}}}
     runtime_config = models.JSONField(default=dict, blank=True)
     current_state_key = models.CharField(max_length=128, db_index=True)
     state_revision = models.PositiveIntegerField(default=1)

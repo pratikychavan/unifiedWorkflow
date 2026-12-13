@@ -6,6 +6,12 @@ from typing import Any
 from django import forms
 
 from common.exceptions import ValidationFailedError
+from ui.key_pickers import (
+    KeyPickerWidget,
+    load_key_catalogs,
+    resolve_key_kind,
+    sanitize_posted_key,
+)
 
 
 FIELD_TYPE_CHOICES = [
@@ -43,25 +49,23 @@ def build_task_field_form(
     catalogs: dict[str, list[tuple[str, str]]] | None = None,
 ) -> forms.Form:
     """Dynamically build a form from template field definitions."""
-    from ui.key_pickers import KeyPickerWidget, load_key_catalogs, resolve_key_kind
-
     initial = initial or {}
     catalogs = catalogs if catalogs is not None else load_key_catalogs()
     attrs: dict[str, Any] = {"__module__": __name__}
 
     for field in field_defs:
         name = field.get("name")
-        if not name or not str(name).isidentifier():
-            # Allow names with underscores; reject empty
-            if not name:
-                continue
+        if not name:
+            continue
+        # Form keys must be valid identifiers (underscores OK; spaces/dashes are not).
+        if not str(name).isidentifier():
+            continue
         ftype = field.get("type", "string")
         required = bool(field.get("required"))
         label = str(name).replace("_", " ").title()
         if required:
             label = f"{label} *"
         value = initial.get(name)
-        # Django field names must be valid identifiers; map via safe key
         key = f"f_{name}"
 
         if ftype == "boolean":
@@ -150,8 +154,7 @@ def parse_flow_draft_from_post(post) -> dict:
     state_names = post.getlist("state_name")
     state_modes = post.getlist("state_execution_mode")
     state_pipelines = [
-        "" if (p or "").strip() == "__custom__" else (p or "").strip()
-        for p in post.getlist("state_pipeline")
+        sanitize_posted_key(p) for p in post.getlist("state_pipeline")
     ]
     state_roles = post.getlist("state_assign_role")
 
@@ -172,9 +175,7 @@ def parse_flow_draft_from_post(post) -> dict:
         sk = (sk or "").strip()
         name = (map_names[i] if i < len(map_names) else "").strip()
         source = (map_sources[i] if i < len(map_sources) else "").strip()
-        udf = (map_udfs[i] if i < len(map_udfs) else "").strip()
-        if udf == "__custom__":
-            udf = ""
+        udf = sanitize_posted_key(map_udfs[i] if i < len(map_udfs) else "")
         if not sk or not name or not source:
             continue
         input_maps.setdefault(sk, {})[name] = source

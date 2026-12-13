@@ -510,18 +510,6 @@ function addPayloadRow() {
   cloneTemplate("payload-row-template", "payload-rows");
 }
 
-function addOutputRow(tableId) {
-  cloneTemplate("output-row-template", tableId || "output-rows");
-}
-
-function addStepRow() {
-  cloneTemplate("step-row-template", "step-rows");
-}
-
-function toggleOutputExtras(_select) {
-  // Reserved for showing/hiding filename/mime by type; fields stay visible for now.
-}
-
 function addInputRow() {
   cloneTemplate("input-row-template", "input-rows");
 }
@@ -551,9 +539,6 @@ window.refreshStateInputMapStateOptions = refreshStateInputMapStateOptions;
 window.addTransitionRow = addTransitionRow;
 window.addEventDefRow = addEventDefRow;
 window.addPayloadRow = addPayloadRow;
-window.addOutputRow = addOutputRow;
-window.addStepRow = addStepRow;
-window.toggleOutputExtras = toggleOutputExtras;
 window.addInputRow = addInputRow;
 window.addMapRow = addMapRow;
 window.addAutoRow = addAutoRow;

@@ -1,3 +1,1 @@
-from django.test import TestCase
-
-# Create your tests here.
+# Pipeline app tests live with runtime / task integration coverage.

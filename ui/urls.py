@@ -22,7 +22,6 @@ from ui.views import (
     task_list,
     task_list_poll,
     my_task_list,
-    task_patch_data,
     task_pipeline,
     task_poll,
     task_transition,
@@ -72,7 +71,6 @@ urlpatterns = [
         task_binding_outputs,
         name="task_binding_outputs",
     ),
-    path("tasks/<uuid:task_id>/data/", task_patch_data, name="task_patch_data"),
     path("tasks/<uuid:task_id>/transitions/", task_transition, name="task_transition"),
     path("tasks/<uuid:task_id>/pipeline/", task_pipeline, name="task_pipeline"),
     path(

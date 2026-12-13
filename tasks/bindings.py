@@ -5,6 +5,7 @@ from typing import Any
 from common.exceptions import ValidationFailedError
 from runtime.services import declared_udf_output_names
 from tasks.models import TaskHistory, TaskInstance
+from ui.key_pickers import sanitize_posted_key
 
 
 OPERATORS = [
@@ -57,9 +58,7 @@ def set_state_binding(task: TaskInstance, state_key: str, binding: dict, *, acto
 
 
 def parse_binding_from_post(post) -> dict:
-    udf_key = (post.get("udf_key") or post.get("pipeline_key") or "").strip()
-    if udf_key == "__custom__":
-        udf_key = ""
+    udf_key = sanitize_posted_key(post.get("udf_key") or post.get("pipeline_key") or "")
 
     input_names = post.getlist("in_name")
     input_sources = post.getlist("in_source")

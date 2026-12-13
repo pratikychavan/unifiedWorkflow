@@ -7,6 +7,8 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 
+CUSTOM_KEY_SENTINEL = "__custom__"
+
 KEY_FIELD_TYPES = frozenset({"data_key", "model_key", "udf_key"})
 
 # Legacy / common template field names → key picker kind
@@ -20,6 +22,12 @@ _NAME_HINTS = {
     "pipeline_key": "udf_key",
     "pipeline": "udf_key",
 }
+
+
+def sanitize_posted_key(value: str | None) -> str:
+    """Strip whitespace and drop the Custom-key sentinel if it leaked through."""
+    cleaned = (value or "").strip()
+    return "" if cleaned == CUSTOM_KEY_SENTINEL else cleaned
 
 
 def resolve_key_kind(field: dict) -> str | None:
@@ -134,53 +142,3 @@ class KeyPickerWidget(forms.TextInput):
             ihidden=mark_safe("" if is_custom else " hidden"),
             toggle="Pick from list" if is_custom else "Use custom key",
         )
-
-
-def key_picker_markup(
-    *,
-    name: str,
-    value: str = "",
-    choices: list[tuple[str, str]],
-    blank_label: str = "— none —",
-    select_attrs: str = "",
-    required: bool = False,
-) -> str:
-    """HTML for non-Django forms (flow editor, binding). Select posts `name` unless custom."""
-    value = value or ""
-    known = {k for k, _ in choices}
-    is_custom = bool(value) and value not in known
-    opts = [format_html('<option value="">{}</option>', blank_label)]
-    for key, label in choices:
-        opts.append(
-            format_html(
-                '<option value="{}" {}>{}</option>',
-                key,
-                mark_safe("selected" if value == key and not is_custom else ""),
-                label,
-            )
-        )
-    opts.append(
-        format_html(
-            '<option value="__custom__" {}>Custom key…</option>',
-            mark_safe("selected" if is_custom else ""),
-        )
-    )
-    select = format_html(
-        '<select name="{}" class="key-picker-select" {} {}>{}</select>',
-        name,
-        mark_safe("required" if required else ""),
-        mark_safe(select_attrs),
-        mark_safe("".join(opts)),
-    )
-    custom = format_html(
-        '<input type="text" class="mono key-picker-custom" value="{}" '
-        'placeholder="custom key" autocomplete="off" {}>',
-        value if is_custom else "",
-        mark_safe("" if is_custom else "hidden"),
-    )
-    return format_html(
-        '<div class="key-picker key-picker-named" data-mode="{}">{}{}</div>',
-        "custom" if is_custom else "select",
-        select,
-        custom,
-    )

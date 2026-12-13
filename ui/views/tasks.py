@@ -358,7 +358,6 @@ def task_detail(request, task_id):
 
     udf_runs = runs_for_task(task, limit=40)
     latest_run = udf_runs[0] if udf_runs else None
-    latest_execution = latest_run.execution if latest_run else None
     flow_udfs = flow_udf_associations(task)
     actions = task.governance_actions.filter(status="OPEN")
     diagram = flow_diagram_mermaid(
@@ -415,7 +414,6 @@ def task_detail(request, task_id):
             "udf_runs": udf_runs,
             "flow_udfs": flow_udfs,
             "latest_run": latest_run,
-            "latest_execution": latest_execution,
             "open_actions": actions,
             "field_form": field_form,
             "field_defs": field_defs,
@@ -503,12 +501,6 @@ def task_binding_outputs(request, task_id):
             "customize_mode": True,
         },
     )
-
-
-@login_required
-@require_POST
-def task_patch_data(request, task_id):
-    return task_detail(request, task_id)
 
 
 @login_required

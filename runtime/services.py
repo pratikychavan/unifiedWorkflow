@@ -184,35 +184,3 @@ def declared_udf_output_names(udf_key: str) -> list[str]:
         if key not in names:
             names.append(key)
     return names
-
-
-def parse_output_rows(post, prefix: str = "out") -> list[dict]:
-    """Parse optional output hint rows from HTML form posts."""
-    from runtime.models import OutputMediaType
-
-    names = post.getlist(f"{prefix}_name")
-    types = post.getlist(f"{prefix}_type")
-    descs = post.getlist(f"{prefix}_description")
-    placeholders = post.getlist(f"{prefix}_placeholder")
-    filenames = post.getlist(f"{prefix}_filename")
-    mimes = post.getlist(f"{prefix}_mime")
-    rows = []
-    valid_types = {c.value for c in OutputMediaType}
-    for i, name in enumerate(names):
-        name = (name or "").strip()
-        if not name:
-            continue
-        media_type = types[i] if i < len(types) else OutputMediaType.STRING
-        if media_type not in valid_types:
-            media_type = OutputMediaType.STRING
-        rows.append(
-            {
-                "name": name,
-                "media_type": media_type,
-                "description": (descs[i] if i < len(descs) else "") or "",
-                "placeholder": (placeholders[i] if i < len(placeholders) else "") or "",
-                "filename": (filenames[i] if i < len(filenames) else "") or "",
-                "mime_type": (mimes[i] if i < len(mimes) else "") or "",
-            }
-        )
-    return rows
