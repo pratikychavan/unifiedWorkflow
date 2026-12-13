@@ -1,0 +1,54 @@
+{% extends "ui/base.html" %}
+{% block title %}Sign in · Nimbus{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="login-panel">
+    <div class="brand">Nimbus<span>Governance Engine</span></div>
+    <p class="lede">Model governance workflows — templates, flows, and task handoffs across Admin, Developer, and Validator roles.</p>
+    <form method="post" action="{% url 'ui:login' %}">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <ul class="flash">
+        {% for err in form.non_field_errors %}
+        <li class="error">{{ err }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <label for="id_username">Username</label>
+      {{ form.username }}
+      <label for="id_password">Password</label>
+      {{ form.password }}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <div class="form-actions">
+        <button class="btn" type="submit">Sign in</button>
+      </div>
+    </form>
+
+    <div class="demo-accounts">
+      <h2>Demo accounts</h2>
+      <table class="details-table">
+        <tbody>
+          <tr>
+            <th>Admin</th>
+            <td><span class="mono">admin</span> / <span class="mono">admin</span>
+              <div class="meta-sub">Task templates</div>
+            </td>
+          </tr>
+          <tr>
+            <th>Developer</th>
+            <td><span class="mono">developer</span> / <span class="mono">developer</span>
+              <div class="meta-sub">Create &amp; ingest tasks</div>
+            </td>
+          </tr>
+          <tr>
+            <th>Validator</th>
+            <td><span class="mono">validator</span> / <span class="mono">validator</span>
+              <div class="meta-sub">Flows, UDFs &amp; review</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

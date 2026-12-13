@@ -1,0 +1,53 @@
+{% extends "ui/base.html" %}
+{% block title %}Links · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Template–Flow links</h1>
+    <p>Only linked pairs can create task instances.</p>
+  </div>
+</div>
+
+<form method="post" action="{% url 'ui:link_create' %}" class="filter-bar">
+  {% csrf_token %}
+  <div class="field">
+    <label>Template</label>
+    <select name="template_id" required>
+      {% for t in templates %}
+      <option value="{{ t.id }}">{{ t.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Flow</label>
+    <select name="flow_id" required>
+      {% for f in flows %}
+      <option value="{{ f.id }}">{{ f.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn" type="submit">Link</button>
+</form>
+
+{% if links %}
+<table class="table">
+  <thead><tr><th>Template</th><th>Flow</th><th></th></tr></thead>
+  <tbody>
+    {% for link in links %}
+    <tr>
+      <td>{{ link.template.name }}</td>
+      <td>{{ link.flow.name }}</td>
+      <td>
+        <form method="post" action="{% url 'ui:link_delete' link.id %}">
+          {% csrf_token %}
+          <button class="btn ghost" type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No links yet.</p>
+{% endif %}
+{% endblock %}

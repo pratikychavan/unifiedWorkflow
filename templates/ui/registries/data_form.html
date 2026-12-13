@@ -1,0 +1,45 @@
+{% extends "ui/base.html" %}
+{% block title %}{% if mode == "create" %}Register data{% else %}{{ asset.name }}{% endif %} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if mode == "create" %}Register data{% else %}{{ asset.name }}{% endif %}</h1>
+    <p>Data registry entry.</p>
+  </div>
+  <div class="actions-row">
+    <a class="btn secondary" href="{% url 'ui:data_registry_list' %}">All data</a>
+    {% if mode == "edit" %}
+    <form method="post" action="{% url 'ui:data_registry_delete' asset.id %}" onsubmit="return confirm('Remove data asset?')">
+      {% csrf_token %}
+      <button class="btn danger" type="submit">Delete</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<form method="post">
+  {% csrf_token %}
+  <label>Key</label>
+  <input type="text" name="key" value="{{ asset.key|default:'' }}" required placeholder="customer_features">
+  <label>Name</label>
+  <input type="text" name="name" value="{{ asset.name|default:'' }}" required>
+  <label>Type</label>
+  <select name="media_type">
+    <option value="table" {% if asset.media_type == "table" %}selected{% endif %}>table</option>
+    <option value="file" {% if asset.media_type == "file" %}selected{% endif %}>file</option>
+    <option value="stream" {% if asset.media_type == "stream" %}selected{% endif %}>stream</option>
+    <option value="api" {% if asset.media_type == "api" %}selected{% endif %}>api</option>
+    <option value="other" {% if asset.media_type == "other" %}selected{% endif %}>other</option>
+  </select>
+  <label>Location / URI</label>
+  <input type="text" name="location" value="{{ asset.location|default:'' }}" placeholder="s3://bucket/path or jdbc://…">
+  <label>Tags (comma-separated)</label>
+  <input type="text" name="tags" value="{% if asset %}{{ asset.tags|join:', ' }}{% endif %}">
+  <label>Description</label>
+  <textarea name="description" rows="2">{{ asset.description|default:'' }}</textarea>
+  <label>Schema (JSON)</label>
+  <textarea name="schema_json" rows="10">{{ schema_json }}</textarea>
+  <div class="form-actions">
+    <button class="btn" type="submit">{% if mode == "create" %}Register{% else %}Save{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

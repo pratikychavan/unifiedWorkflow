@@ -1,0 +1,20 @@
+{% extends "ui/base.html" %}
+{% block title %}New flow · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>New flow</h1>
+    <p>Build states and transitions with forms. Diagram updates after save.</p>
+  </div>
+  <a class="btn secondary" href="{% url 'ui:flow_list' %}">Back</a>
+</div>
+<form method="post">
+  {% csrf_token %}
+  <label>Name</label>{{ meta.name }}
+  <label>Description</label>{{ meta.description }}
+  <label>Initial state</label>
+  <input type="text" name="initial_state" value="{{ draft.initial_state }}" required>
+  {% include "ui/partials/flow_editor.html" %}
+  <div class="form-actions"><button class="btn" type="submit">Create</button></div>
+</form>
+{% endblock %}

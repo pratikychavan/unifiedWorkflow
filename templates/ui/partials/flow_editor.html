@@ -1,0 +1,221 @@
+<input type="hidden" name="existing_states_json" value="{{ existing_states_json|default:'[]' }}">
+<input type="hidden" name="existing_transitions_json" value="{{ existing_transitions_json|default:'[]' }}">
+
+<div class="panel">
+  <h2>Flow diagram</h2>
+  <div class="flow-diagram">
+    <pre class="mermaid">{{ diagram }}</pre>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>States</h2>
+  <table class="table editable-rows" id="state-rows">
+    <thead>
+      <tr>
+        <th>Key</th>
+        <th>Name</th>
+        <th>Execution</th>
+        <th>UDF</th>
+        <th>Assign role</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in draft.states %}
+      <tr class="row-item">
+        <td><input type="text" name="state_key" value="{{ s.key }}" required></td>
+        <td><input type="text" name="state_name" value="{{ s.name }}"></td>
+        <td>
+          <select name="state_execution_mode">
+            {% for val,label in execution_modes %}
+            <option value="{{ val }}" {% if s.execution_mode == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="state_pipeline">
+            <option value="">— none —</option>
+            {% for u in udfs %}
+            <option value="{{ u.key }}" {% if s.pipeline == u.key or s.udf == u.key %}selected{% endif %}>{{ u.name }} ({{ u.key }})</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="state_assign_role">
+            <option value="">— none —</option>
+            {% for role in assign_roles %}
+            <option value="{{ role }}" {% if s.assign_role == role %}selected{% endif %}>{{ role }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% empty %}
+      <tr class="row-item">
+        <td><input type="text" name="state_key" value="Submitted" required></td>
+        <td><input type="text" name="state_name" value="Submitted"></td>
+        <td>
+          <select name="state_execution_mode">
+            {% for val,label in execution_modes %}
+            <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="state_pipeline">
+            <option value="">— none —</option>
+            {% for u in udfs %}
+            <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="state_assign_role">
+            <option value="">— none —</option>
+            {% for role in assign_roles %}
+            <option value="{{ role }}">{{ role }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <button type="button" class="btn secondary" onclick="addStateRow()">Add state</button>
+</div>
+
+<div class="panel">
+  <h2>Transitions</h2>
+  <table class="table editable-rows" id="transition-rows">
+    <thead>
+      <tr>
+        <th>From</th>
+        <th>To</th>
+        <th>Mode</th>
+        <th>Key</th>
+        <th>Condition</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in condition_rows %}
+      <tr class="row-item">
+        <td><input type="text" name="tr_from" value="{{ t.from_state }}" required></td>
+        <td><input type="text" name="tr_to" value="{{ t.to_state }}" required></td>
+        <td>
+          <select name="tr_mode">
+            {% for val,label in transition_modes %}
+            <option value="{{ val }}" {% if t.mode == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="text" name="tr_key" value="{{ t.key }}"></td>
+        <td>
+          <input type="text" name="tr_condition" value="{{ t.condition_text }}" placeholder="always | never | JSONLogic">
+        </td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% empty %}
+      <tr class="row-item">
+        <td><input type="text" name="tr_from" value="" required></td>
+        <td><input type="text" name="tr_to" value="" required></td>
+        <td>
+          <select name="tr_mode">
+            {% for val,label in transition_modes %}
+            <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="text" name="tr_key" value=""></td>
+        <td><input type="text" name="tr_condition" value="always"></td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="empty">Condition: use <span class="mono">always</span>, <span class="mono">never</span>, or JSONLogic JSON.</p>
+  <button type="button" class="btn secondary" onclick="addTransitionRow()">Add transition</button>
+</div>
+
+<div class="panel">
+  <h2>Event definitions</h2>
+  <table class="table editable-rows" id="event-rows">
+    <thead>
+      <tr><th>Event type</th><th>Description</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for e in draft.event_definitions %}
+      <tr class="row-item">
+        <td><input type="text" name="event_type_def" value="{{ e.event_type }}"></td>
+        <td><input type="text" name="event_description" value="{{ e.description }}"></td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% empty %}
+      <tr class="row-item">
+        <td><input type="text" name="event_type_def" value="" placeholder="EXTERNAL_APPROVAL_RECEIVED"></td>
+        <td><input type="text" name="event_description" value=""></td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <button type="button" class="btn secondary" onclick="addEventDefRow()">Add event</button>
+</div>
+
+<template id="state-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="state_key" value="" required></td>
+    <td><input type="text" name="state_name" value=""></td>
+    <td>
+      <select name="state_execution_mode">
+        {% for val,label in execution_modes %}
+        <option value="{{ val }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td>
+      <select name="state_pipeline">
+        <option value="">— none —</option>
+        {% for u in udfs %}
+        <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td>
+      <select name="state_assign_role">
+        <option value="">— none —</option>
+        {% for role in assign_roles %}
+        <option value="{{ role }}">{{ role }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>
+
+<template id="transition-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="tr_from" value="" required></td>
+    <td><input type="text" name="tr_to" value="" required></td>
+    <td>
+      <select name="tr_mode">
+        {% for val,label in transition_modes %}
+        <option value="{{ val }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><input type="text" name="tr_key" value=""></td>
+    <td><input type="text" name="tr_condition" value="always"></td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>
+
+<template id="event-def-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="event_type_def" value=""></td>
+    <td><input type="text" name="event_description" value=""></td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>

@@ -1,0 +1,71 @@
+<table class="table editable-rows" id="{{ table_id|default:'output-rows' }}">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Placeholder / content</th>
+      <th>Filename</th>
+      <th>MIME</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for o in outputs %}
+    <tr class="row-item">
+      <td><input type="text" name="out_name" value="{{ o.name }}" required></td>
+      <td>
+        <select name="out_type" onchange="toggleOutputExtras(this)">
+          {% for val,label in media_choices %}
+          <option value="{{ val }}" {% if o.media_type == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><input type="text" name="out_description" value="{{ o.description }}"></td>
+      <td><textarea name="out_placeholder" rows="2" placeholder="SVG/HTML/text or data URL">{{ o.placeholder }}</textarea></td>
+      <td><input type="text" name="out_filename" value="{{ o.filename }}" placeholder="report.pdf"></td>
+      <td><input type="text" name="out_mime" value="{{ o.mime_type }}" placeholder="application/pdf"></td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% empty %}
+    <tr class="row-item">
+      <td><input type="text" name="out_name" value="" placeholder="assessment_chart"></td>
+      <td>
+        <select name="out_type" onchange="toggleOutputExtras(this)">
+          {% for val,label in media_choices %}
+          <option value="{{ val }}" {% if val == "image" %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><input type="text" name="out_description" value=""></td>
+      <td><textarea name="out_placeholder" rows="2" placeholder="Leave blank for auto placeholder"></textarea></td>
+      <td><input type="text" name="out_filename" value=""></td>
+      <td><input type="text" name="out_mime" value=""></td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<button type="button" class="btn secondary" onclick="addOutputRow('{{ table_id|default:'output-rows' }}')">Add output</button>
+
+<template id="output-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="out_name" value=""></td>
+    <td>
+      <select name="out_type" onchange="toggleOutputExtras(this)">
+        {% for val,label in media_choices %}
+        <option value="{{ val }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><input type="text" name="out_description" value=""></td>
+    <td><textarea name="out_placeholder" rows="2"></textarea></td>
+    <td><input type="text" name="out_filename" value=""></td>
+    <td><input type="text" name="out_mime" value=""></td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>
+<p class="empty">
+  Use type <strong>Image</strong>, <strong>HTML</strong>, or <strong>File</strong> for rich artifacts.
+  Filename/MIME apply to File outputs. Placeholder can be SVG/HTML text, a data URL, or sample file contents.
+</p>

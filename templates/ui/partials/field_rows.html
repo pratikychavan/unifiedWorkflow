@@ -1,0 +1,57 @@
+<table class="table editable-rows" id="field-rows">
+  <thead>
+    <tr>
+      <th>Field name</th>
+      <th>Type</th>
+      <th>Required</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for f in fields %}
+    <tr class="row-item">
+      <td><input type="text" name="field_name" value="{{ f.name }}" required></td>
+      <td>
+        <select name="field_type">
+          {% for val,label in field_types %}
+          <option value="{{ val }}" {% if f.type == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td class="center">
+        <input type="checkbox" name="field_required_idx" value="{{ forloop.counter0 }}" {% if f.required %}checked{% endif %}>
+      </td>
+      <td><button type="button" class="btn ghost row-remove" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% empty %}
+    <tr class="row-item">
+      <td><input type="text" name="field_name" value="" required></td>
+      <td>
+        <select name="field_type">
+          {% for val,label in field_types %}
+          <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td class="center"><input type="checkbox" name="field_required_idx" value="0"></td>
+      <td><button type="button" class="btn ghost row-remove" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<button type="button" class="btn secondary" onclick="addFieldRow()">Add field</button>
+
+<template id="field-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="field_name" value="" required></td>
+    <td>
+      <select name="field_type">
+        {% for val,label in field_types %}
+        <option value="{{ val }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td class="center"><input type="checkbox" name="field_required_idx" value="0"></td>
+    <td><button type="button" class="btn ghost row-remove" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>

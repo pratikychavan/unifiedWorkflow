@@ -1,0 +1,247 @@
+{% extends "ui/base.html" %}
+{% block title %}{{ task.display_id|default:"Task" }} · Nimbus{% endblock %}
+{% block workspace_class %}workspace-issue{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ task.title|default:"Task" }}</h1>
+    <p><span class="mono">{{ task.display_id|default:task.id }}</span></p>
+  </div>
+  <div class="actions-row">
+    <a class="btn secondary" href="{% url 'ui:my_task_list' %}">My tasks</a>
+    <a class="btn secondary" href="{% url 'ui:task_list' %}">All tasks</a>
+  </div>
+</div>
+
+<div class="issue-layout">
+  <aside class="issue-side">
+    <div class="details-panel">
+      <h2>Details</h2>
+      <table class="details-table">
+        <tbody>
+          <tr>
+            <th>Key</th>
+            <td class="mono">{{ task.display_id|default:task.id }}</td>
+          </tr>
+          <tr>
+            <th>Status</th>
+            <td><span class="state-chip">{{ task.current_state_key }}</span></td>
+          </tr>
+          <tr>
+            <th>Assignee</th>
+            <td>
+              <form method="post" action="{% url 'ui:task_detail' task.id %}" class="inline-meta-form">
+                {% csrf_token %}
+                <input type="hidden" name="form" value="assignee">
+                <select name="assignee_id" class="meta-select" onchange="this.form.submit()" {% if task.is_terminal %}disabled{% endif %}>
+                  <option value="">Unassigned</option>
+                  {% for u in users %}
+                  <option value="{{ u.id }}" {% if task.assignee_id == u.id %}selected{% endif %}>{{ u.username }}</option>
+                  {% endfor %}
+                </select>
+              </form>
+            </td>
+          </tr>
+          <tr>
+            <th>Reporter</th>
+            <td>{{ task.created_by.username|default:"—" }}</td>
+          </tr>
+          <tr>
+            <th>Revision</th>
+            <td class="mono">r{{ task.state_revision }}</td>
+          </tr>
+          <tr>
+            <th>Template</th>
+            <td>
+              {{ task.template_version.template.name }}
+              <div class="mono meta-sub">v{{ task.template_version.version }}</div>
+            </td>
+          </tr>
+          <tr>
+            <th>Flow</th>
+            <td>
+              {{ task.flow_version.flow.name }}
+              <div class="mono meta-sub">v{{ task.flow_version.version }}</div>
+            </td>
+          </tr>
+          <tr>
+            <th>Created</th>
+            <td class="mono">{{ task.created_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          <tr>
+            <th>Updated</th>
+            <td class="mono">{{ task.updated_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% if task.is_terminal %}
+          <tr>
+            <th>Terminal</th>
+            <td>Yes</td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </aside>
+
+  <div class="issue-main">
+    <div class="panel">
+      <h2>Governance flow</h2>
+      <div class="flow-diagram" data-mermaid="{{ diagram|escape }}">
+        <pre class="mermaid">{{ diagram }}</pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Task data</h2>
+      <form method="post" action="{% url 'ui:task_detail' task.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="form" value="data">
+        {% include "ui/partials/task_fields.html" with field_form=field_form %}
+        <div class="form-actions">
+          <button class="btn" type="submit" {% if task.is_terminal %}disabled{% endif %}>Save data</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Transitions</h2>
+      {% if manual_edges %}
+      <table class="table">
+        <thead><tr><th>Edge</th><th>Mode</th><th></th></tr></thead>
+        <tbody>
+          {% for edge in manual_edges %}
+          <tr>
+            <td class="mono">{{ edge.from_state }} → {{ edge.to_state }}</td>
+            <td class="mono">{{ edge.mode }}</td>
+            <td>
+              <form method="post" action="{% url 'ui:task_transition' task.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="to_state" value="{{ edge.to_state }}">
+                <input type="hidden" name="expected_revision" value="{{ task.state_revision }}">
+                <button class="btn secondary" type="submit" {% if task.is_terminal %}disabled{% endif %}>Go</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No outgoing transitions from this state.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>UDF binding · {{ task.current_state_key }}</h2>
+      <p class="empty">
+        Attach a UDF for this state, map its outputs into task fields, and set automatic status changes.
+        {% if flow_udf %}<span class="mono">Flow default: {{ flow_udf }}</span>{% endif %}
+      </p>
+      <form method="post" action="{% url 'ui:task_detail' task.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="form" value="binding">
+        <label>UDF</label>
+        <select name="udf_key" id="binding-udf"
+          hx-get="{% url 'ui:task_binding_outputs' task.id %}"
+          hx-target="#binding-maps"
+          hx-trigger="change"
+          hx-include="[name='udf_key']">
+          <option value="">— none —</option>
+          {% for u in udfs %}
+          <option value="{{ u.key }}" {% if udf_key == u.key %}selected{% endif %}>
+            {{ u.name }} ({{ u.key }})
+          </option>
+          {% endfor %}
+        </select>
+        <div id="binding-maps">
+          {% include "ui/partials/task_binding_maps.html" %}
+        </div>
+        <div class="form-actions">
+          <button class="btn" type="submit" {% if task.is_terminal %}disabled{% endif %}>Save binding</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Run UDF</h2>
+      <form method="post" action="{% url 'ui:task_pipeline' task.id %}" class="actions-row">
+        {% csrf_token %}
+        <button class="btn" name="action" value="trigger" type="submit">Trigger</button>
+        <button class="btn secondary" name="action" value="retry" type="submit">Retry</button>
+      </form>
+      {% if executions %}
+      <table class="table" style="margin-top:0.75rem">
+        <thead><tr><th>State</th><th>Status</th><th>Source</th></tr></thead>
+        <tbody>
+          {% for ex in executions %}
+          <tr>
+            <td class="mono">{{ ex.state_key }}</td>
+            <td class="mono">{{ ex.status }}</td>
+            <td class="mono">{{ ex.trigger_source }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No executions yet.</p>
+      {% endif %}
+    </div>
+
+    {% if latest_execution and latest_execution.outputs %}
+    <div class="panel">
+      <h2>Latest outputs</h2>
+      <p class="empty mono">{{ latest_execution.pipeline_ref }} · {{ latest_execution.status }}</p>
+      {% include "ui/partials/rich_outputs.html" with outputs=latest_execution.outputs %}
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Open actions</h2>
+      {% if open_actions %}
+      <ul>
+        {% for a in open_actions %}
+        <li><a href="{% url 'ui:action_detail' a.id %}">{{ a.title }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">None</p>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>History</h2>
+      <div class="tabs">
+        <a href="#"
+           class="{% if history_kind == 'governance' %}active{% endif %}"
+           hx-get="{% url 'ui:task_history_partial' task.id %}?kind=governance"
+           hx-target="#history-panel"
+           hx-swap="innerHTML"
+           onclick="this.parentElement.querySelectorAll('a').forEach(a=>a.classList.remove('active')); this.classList.add('active'); return false;">Governance</a>
+        <a href="#"
+           class="{% if history_kind == 'task' %}active{% endif %}"
+           hx-get="{% url 'ui:task_history_partial' task.id %}?kind=task"
+           hx-target="#history-panel"
+           hx-swap="innerHTML"
+           onclick="this.parentElement.querySelectorAll('a').forEach(a=>a.classList.remove('active')); this.classList.add('active'); return false;">Task</a>
+        <a href="#"
+           class="{% if history_kind == 'execution' %}active{% endif %}"
+           hx-get="{% url 'ui:task_history_partial' task.id %}?kind=execution"
+           hx-target="#history-panel"
+           hx-swap="innerHTML"
+           onclick="this.parentElement.querySelectorAll('a').forEach(a=>a.classList.remove('active')); this.classList.add('active'); return false;">Execution</a>
+        <a href="#"
+           class="{% if history_kind == 'event' %}active{% endif %}"
+           hx-get="{% url 'ui:task_history_partial' task.id %}?kind=event"
+           hx-target="#history-panel"
+           hx-swap="innerHTML"
+           onclick="this.parentElement.querySelectorAll('a').forEach(a=>a.classList.remove('active')); this.classList.add('active'); return false;">Event</a>
+      </div>
+      <div id="history-panel"
+           hx-get="{% url 'ui:task_history_partial' task.id %}?kind={{ history_kind }}"
+           hx-trigger="load"
+           hx-swap="innerHTML">
+        <p class="empty">Loading…</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

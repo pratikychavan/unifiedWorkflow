@@ -1,0 +1,75 @@
+{% extends "ui/base.html" %}
+{% block title %}{{ page_title }} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ page_title }}</h1>
+    <p>{% if scope == "mine" %}Tasks assigned to you or reported by you.{% else %}All task instances in the workspace.{% endif %}</p>
+  </div>
+  <div class="actions-row">
+    {% if scope == "mine" %}
+    <a class="btn secondary" href="{% url 'ui:task_list' %}">All tasks</a>
+    {% else %}
+    <a class="btn secondary" href="{% url 'ui:my_task_list' %}">My tasks</a>
+    {% endif %}
+    <a class="btn" href="{% url 'ui:task_create' %}">New task</a>
+  </div>
+</div>
+
+<form class="filter-bar" method="get">
+  {% if scope == "mine" %}<input type="hidden" name="scope" value="mine">{% endif %}
+  <div class="field grow">
+    <label for="q">Search</label>
+    <input type="text" name="q" id="q" value="{{ q }}" placeholder="Search by ID or title…">
+  </div>
+  <div class="field">
+    <label for="state">State</label>
+    <select name="state" id="state">
+      <option value="">All</option>
+      {% for s in states %}
+      <option value="{{ s }}" {% if selected_state == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field field-action">
+    <label>&nbsp;</label>
+    <button class="btn secondary" type="submit">Apply</button>
+  </div>
+</form>
+
+{% if tasks %}
+<table class="table table-clickable">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Title</th>
+      <th>Reporter</th>
+      <th>Assignee</th>
+      <th>Template / Flow</th>
+      <th>State</th>
+      <th>Updated</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for task in tasks %}
+    <tr>
+      <td><a class="mono" href="{% url 'ui:task_detail' task.id %}">{{ task.display_id|default:task.id|truncatechars:13 }}</a></td>
+      <td><a class="row-title" href="{% url 'ui:task_detail' task.id %}">{{ task.title|default:"Untitled task" }}</a></td>
+      <td>{{ task.created_by.username|default:"—" }}</td>
+      <td>{{ task.assignee.username|default:"—" }}</td>
+      <td>
+        <span>{{ task.template_version.template.name }}</span>
+        <div class="mono muted">{{ task.flow_version.flow.name }}</div>
+      </td>
+      <td><span class="state-chip">{{ task.current_state_key }}</span></td>
+      <td class="mono muted">{{ task.updated_at|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">
+  {% if q %}No tasks match “{{ q }}”.{% elif scope == "mine" %}No tasks yet — create one to start the demo handoff.{% else %}No tasks in the workspace yet.{% endif %}
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "ui/base.html" %}
+{% block title %}{{ flow.name }} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ flow.name }}</h1>
+    <p>{{ flow.description|default:"Edit the graph with structured forms, then publish." }}</p>
+  </div>
+  <div class="actions-row">
+    {% if can_manage %}
+    <form method="post" action="{% url 'ui:flow_publish' flow.id %}">
+      {% csrf_token %}
+      <button class="btn" type="submit">Publish</button>
+    </form>
+    {% endif %}
+    <a class="btn secondary" href="{% url 'ui:flow_list' %}">All flows</a>
+  </div>
+</div>
+
+{% if can_manage %}
+<form method="post">
+  {% csrf_token %}
+  <label>Name</label>{{ meta.name }}
+  <label>Description</label>{{ meta.description }}
+  <label>Initial state</label>
+  <input type="text" name="initial_state" value="{{ draft.initial_state }}" required>
+  {% include "ui/partials/flow_editor.html" %}
+  <div class="form-actions"><button class="btn secondary" type="submit">Save draft</button></div>
+</form>
+{% else %}
+<div class="panel">
+  <h2>Flow graph</h2>
+  <p class="empty">Read-only — you need flow manage permission to edit.</p>
+  <div class="flow-diagram">
+    <pre class="mermaid">{{ diagram }}</pre>
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>Published versions</h2>
+  {% if versions %}
+  <table class="table">
+    <thead><tr><th>Version</th><th>Published</th><th>By</th></tr></thead>
+    <tbody>
+      {% for v in versions %}
+      <tr>
+        <td class="mono">v{{ v.version }}</td>
+        <td class="mono">{{ v.published_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ v.published_by|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Not published yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

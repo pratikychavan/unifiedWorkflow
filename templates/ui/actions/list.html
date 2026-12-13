@@ -1,0 +1,51 @@
+{% extends "ui/base.html" %}
+{% block title %}Inbox · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Inbox</h1>
+    <p>Human governance actions awaiting decision.</p>
+  </div>
+</div>
+
+<form class="filter-bar" method="get">
+  <div class="field">
+    <label for="status">Status</label>
+    <select name="status" id="status" onchange="this.form.submit()">
+      <option value="OPEN" {% if status == "OPEN" %}selected{% endif %}>Open</option>
+      <option value="COMPLETED" {% if status == "COMPLETED" %}selected{% endif %}>Completed</option>
+      <option value="" {% if status == "" %}selected{% endif %}>All</option>
+    </select>
+  </div>
+  <div class="field">
+    <label><input type="checkbox" name="mine" value="1" {% if mine %}checked{% endif %} onchange="this.form.submit()"> Mine only</label>
+  </div>
+</form>
+
+{% if actions %}
+<table class="table">
+  <thead>
+    <tr>
+      <th>Title</th>
+      <th>Task</th>
+      <th>State</th>
+      <th>Assignee</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for action in actions %}
+    <tr>
+      <td><a href="{% url 'ui:action_detail' action.id %}">{{ action.title }}</a></td>
+      <td class="mono"><a href="{% url 'ui:task_detail' action.task_id %}">{{ action.task.display_id|default:action.task_id|truncatechars:13 }}</a></td>
+      <td><span class="state-chip">{{ action.state_key }}</span></td>
+      <td>{{ action.assignee|default:"—" }}</td>
+      <td class="mono">{{ action.status }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No actions match this filter.</p>
+{% endif %}
+{% endblock %}

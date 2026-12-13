@@ -1,0 +1,77 @@
+{% extends "ui/base.html" %}
+{% block title %}New task · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>New task</h1>
+    <p>Pick a template and flow, set people, then fill the fields.</p>
+  </div>
+  <a class="btn secondary" href="{% url 'ui:my_task_list' %}">Cancel</a>
+</div>
+
+{% if not templates or not flows %}
+<p class="empty">Publish at least one task template (Admin) and one flow (Validator) before creating tasks.</p>
+{% else %}
+<form method="post" id="task-create-form">
+  {% csrf_token %}
+
+  <div class="form-grid">
+    <div>
+      <label for="id_title">Title</label>
+      <input type="text" name="title" id="id_title" value="{{ title }}" required maxlength="255" placeholder="e.g. Ingest risk model v2">
+    </div>
+    <div>
+      <label>Reporter</label>
+      <input type="text" value="{{ user.username }}" disabled>
+    </div>
+    <div>
+      <label for="id_assignee_id">Assignee</label>
+      <select name="assignee_id" id="id_assignee_id" required>
+        {% for u in users %}
+        <option value="{{ u.id }}" {% if selected_assignee == u.id|stringformat:"s" %}selected{% endif %}>{{ u.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="form-grid">
+    <div>
+      <label for="id_template_version_id">Task template</label>
+      <select name="template_version_id" id="id_template_version_id"
+        hx-get="{% url 'ui:task_fields_partial' %}"
+        hx-target="#task-fields"
+        hx-trigger="change"
+        hx-include="[name='template_version_id']">
+        {% for t in templates %}
+        <option value="{{ t.template_version_id }}" {% if t.template_version_id == selected_tv %}selected{% endif %}>
+          {{ t.label }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="id_flow_version_id">Governance flow</label>
+      <select name="flow_version_id" id="id_flow_version_id">
+        {% for f in flows %}
+        <option value="{{ f.flow_version_id }}" {% if f.flow_version_id == selected_fv %}selected{% endif %}>
+          {{ f.label }}
+        </option>
+        {% endfor %}
+      </select>
+      <p class="field-hint">Tip: use <span class="mono">Model Ingestion &amp; Validation</span> for the Developer → Validator handoff.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Task fields</h2>
+    <div id="task-fields">
+      {% include "ui/partials/task_fields.html" %}
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn" type="submit">Create task</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

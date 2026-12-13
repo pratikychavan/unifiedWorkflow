@@ -1,0 +1,71 @@
+{% extends "ui/base.html" %}
+{% block title %}{{ template.name }} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ template.name }}</h1>
+    <p>{{ template.description|default:"Edit fields, then publish an immutable version." }}</p>
+  </div>
+  <div class="actions-row">
+    {% if can_manage %}
+    <form method="post" action="{% url 'ui:template_publish' template.id %}">
+      {% csrf_token %}
+      <button class="btn" type="submit">Publish</button>
+    </form>
+    {% endif %}
+    <a class="btn secondary" href="{% url 'ui:template_list' %}">All templates</a>
+  </div>
+</div>
+
+{% if can_manage %}
+<form method="post" onsubmit="reindexRequired(this)">
+  {% csrf_token %}
+  <label>Name</label>{{ meta.name }}
+  <label>Description</label>{{ meta.description }}
+  <div class="panel">
+    <h2>Fields</h2>
+    {% include "ui/partials/field_rows.html" %}
+  </div>
+  <div class="form-actions"><button class="btn secondary" type="submit">Save draft</button></div>
+</form>
+{% else %}
+<div class="panel">
+  <h2>Fields</h2>
+  <p class="empty">Read-only — you need template manage permission to edit.</p>
+  <table class="table">
+    <thead><tr><th>Name</th><th>Type</th><th>Required</th></tr></thead>
+    <tbody>
+      {% for f in fields %}
+      <tr>
+        <td class="mono">{{ f.name }}</td>
+        <td class="mono">{{ f.type }}</td>
+        <td>{% if f.required %}yes{% else %}no{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="3">No fields</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>Published versions</h2>
+  {% if versions %}
+  <table class="table">
+    <thead><tr><th>Version</th><th>Published</th><th>By</th></tr></thead>
+    <tbody>
+      {% for v in versions %}
+      <tr>
+        <td class="mono">v{{ v.version }}</td>
+        <td class="mono">{{ v.published_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ v.published_by|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Not published yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

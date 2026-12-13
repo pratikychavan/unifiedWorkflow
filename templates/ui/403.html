@@ -1,0 +1,23 @@
+{% extends "ui/base.html" %}
+{% block title %}Access denied · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Access denied</h1>
+    <p>Your role does not include permission for this page.</p>
+  </div>
+  {% if user.is_authenticated %}
+  <a class="btn secondary" href="{% url 'ui:my_task_list' %}">Back to My tasks</a>
+  {% else %}
+  <a class="btn" href="{% url 'ui:login' %}">Sign in</a>
+  {% endif %}
+</div>
+<p class="empty">
+  {% if user.is_authenticated %}
+  Signed in as <span class="mono">{{ user.username }}</span>{% if user_roles %} ({{ user_roles|join:", " }}){% endif %}.
+  Ask an Admin to adjust role membership if you need access.
+  {% else %}
+  Sign in with a demo account to continue.
+  {% endif %}
+</p>
+{% endblock %}

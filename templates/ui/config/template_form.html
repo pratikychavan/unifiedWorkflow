@@ -1,0 +1,21 @@
+{% extends "ui/base.html" %}
+{% block title %}New template · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>New template</h1>
+    <p>Define named fields — no JSON required.</p>
+  </div>
+  <a class="btn secondary" href="{% url 'ui:template_list' %}">Back</a>
+</div>
+<form method="post" onsubmit="reindexRequired(this)">
+  {% csrf_token %}
+  <label>Name</label>{{ meta.name }}
+  <label>Description</label>{{ meta.description }}
+  <div class="panel">
+    <h2>Fields</h2>
+    {% include "ui/partials/field_rows.html" %}
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Create</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Nimbus{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'ui/css/app.css' %}">
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    window.__mermaid = mermaid;
+    document.addEventListener("DOMContentLoaded", () => mermaid.run());
+  </script>
+  <script src="{% static 'ui/js/app.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' {% if messages %}data-pulse-state="1"{% endif %} class="{% if user.is_authenticated %}has-sidebar{% endif %}">
+  {% if user.is_authenticated %}
+  <aside class="sidebar">
+    <a class="brand sidebar-brand" href="{% url 'ui:my_task_list' %}">
+      Nimbus
+      <span>Governance Engine</span>
+    </a>
+    <nav class="side-nav">
+      <p class="nav-section">Work</p>
+      <a href="{% url 'ui:my_task_list' %}" class="{% if nav == 'my-tasks' %}active{% endif %}">My tasks</a>
+      <a href="{% url 'ui:task_list' %}" class="{% if nav == 'tasks' %}active{% endif %}">All tasks</a>
+      <a href="{% url 'ui:action_list' %}" class="{% if nav == 'actions' %}active{% endif %}">Inbox</a>
+      {% if can_manage_templates %}
+      <a href="{% url 'ui:template_list' %}" class="{% if nav == 'templates' %}active{% endif %}">Task templates</a>
+      {% endif %}
+      {% if can_manage_flows %}
+      <a href="{% url 'ui:flow_list' %}" class="{% if nav == 'flows' %}active{% endif %}">Flows</a>
+      {% endif %}
+
+      <p class="nav-section">Registries</p>
+      <a href="{% url 'ui:data_registry_list' %}" class="{% if nav == 'data' %}active{% endif %}">Data</a>
+      <a href="{% url 'ui:model_registry_list' %}" class="{% if nav == 'models' %}active{% endif %}">Models</a>
+      {% if can_manage_automations %}
+      <a href="{% url 'ui:udf_list' %}" class="{% if nav == 'udfs' %}active{% endif %}">UDFs</a>
+      {% endif %}
+
+      <p class="nav-section">Integrations</p>
+      <a href="{% url 'ui:event_console' %}" class="{% if nav == 'events' %}active{% endif %}">Events</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-chip">
+        <strong>{{ user.username }}</strong>
+        {% if user_roles %}
+        <div class="role-badges">
+          {% for role in user_roles %}
+          <span class="role-badge role-{{ role|lower }}">{{ role }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <a class="sign-out" href="{% url 'ui:logout' %}">Sign out</a>
+    </div>
+  </aside>
+  {% endif %}
+
+  <div class="main-pane">
+    <main class="workspace {% block workspace_class %}{% endblock %}">
+      {% include "ui/partials/flash.html" %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

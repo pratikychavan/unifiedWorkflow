@@ -1,0 +1,29 @@
+{% extends "ui/base.html" %}
+{% block title %}Data registry · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Data registry</h1>
+    <p>Catalog of datasets and sources used by governance workflows.</p>
+  </div>
+  <a class="btn" href="{% url 'ui:data_registry_create' %}">Register data</a>
+</div>
+
+{% if assets %}
+<table class="table">
+  <thead><tr><th>Key</th><th>Name</th><th>Type</th><th>Location</th></tr></thead>
+  <tbody>
+    {% for a in assets %}
+    <tr>
+      <td class="mono"><a href="{% url 'ui:data_registry_detail' a.id %}">{{ a.key }}</a></td>
+      <td>{{ a.name }}</td>
+      <td class="mono">{{ a.media_type }}</td>
+      <td class="mono">{{ a.location|default:"—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No data assets registered yet.</p>
+{% endif %}
+{% endblock %}

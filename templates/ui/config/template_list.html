@@ -1,0 +1,30 @@
+{% extends "ui/base.html" %}
+{% block title %}Templates · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Templates</h1>
+    <p>Admin-managed task definitions. Publish to freeze immutable versions.</p>
+  </div>
+  {% if can_manage %}
+  <a class="btn" href="{% url 'ui:template_create' %}">New template</a>
+  {% endif %}
+</div>
+
+{% if templates %}
+<table class="table">
+  <thead><tr><th>Name</th><th>Latest</th><th>Updated</th></tr></thead>
+  <tbody>
+    {% for t in templates %}
+    <tr>
+      <td><a href="{% url 'ui:template_detail' t.id %}">{{ t.name }}</a></td>
+      <td class="mono">{% with v=t.versions.first %}{% if v %}v{{ v.version }}{% else %}—{% endif %}{% endwith %}</td>
+      <td class="mono">{{ t.updated_at|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No templates yet.</p>
+{% endif %}
+{% endblock %}

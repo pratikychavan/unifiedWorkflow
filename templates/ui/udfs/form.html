@@ -1,0 +1,42 @@
+{% extends "ui/base.html" %}
+{% block title %}{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %}</h1>
+    <p>UDF registry entry — stub execution for governance workflows.</p>
+  </div>
+  <div class="actions-row">
+    <a class="btn secondary" href="{% url 'ui:udf_list' %}">All UDFs</a>
+    {% if mode == "edit" %}
+    <form method="post" action="{% url 'ui:udf_delete' udf.id %}" onsubmit="return confirm('Delete UDF?')">
+      {% csrf_token %}
+      <button class="btn danger" type="submit">Delete</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <label>Key (slug)</label>
+  <input type="text" name="key" value="{{ udf.key|default:'' }}" required placeholder="validate_documents">
+  <label>Name</label>
+  <input type="text" name="name" value="{{ udf.name|default:'' }}" required>
+  <label>Language</label>
+  <input type="text" name="language" value="{{ udf.language|default:'python' }}">
+  <label>Description</label>
+  <textarea name="description" rows="2">{{ udf.description|default:'' }}</textarea>
+  <label>Placeholder code</label>
+  <textarea name="placeholder_code" rows="10" class="mono">{{ udf.placeholder_code|default:'# Placeholder UDF\ndef run(inputs):\n    return {}' }}</textarea>
+
+  <div class="panel">
+    <h2>Declared outputs</h2>
+    {% include "ui/partials/output_rows.html" with outputs=outputs media_choices=media_choices %}
+  </div>
+
+  <div class="form-actions">
+    <button class="btn" type="submit">{% if mode == "create" %}Create{% else %}Save{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

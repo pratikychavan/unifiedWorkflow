@@ -1,0 +1,30 @@
+{% extends "ui/base.html" %}
+{% block title %}Model registry · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Model registry</h1>
+    <p>Catalog of models under governance and validation.</p>
+  </div>
+  <a class="btn" href="{% url 'ui:model_registry_create' %}">Register model</a>
+</div>
+
+{% if assets %}
+<table class="table">
+  <thead><tr><th>Key</th><th>Name</th><th>Version</th><th>Stage</th><th>Framework</th></tr></thead>
+  <tbody>
+    {% for a in assets %}
+    <tr>
+      <td class="mono"><a href="{% url 'ui:model_registry_detail' a.id %}">{{ a.key }}</a></td>
+      <td>{{ a.name }}</td>
+      <td class="mono">{{ a.version }}</td>
+      <td><span class="state-chip">{{ a.stage }}</span></td>
+      <td class="mono">{{ a.framework|default:"—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No models registered yet.</p>
+{% endif %}
+{% endblock %}

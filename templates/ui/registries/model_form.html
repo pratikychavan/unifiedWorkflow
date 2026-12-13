@@ -1,0 +1,48 @@
+{% extends "ui/base.html" %}
+{% block title %}{% if mode == "create" %}Register model{% else %}{{ asset.name }}{% endif %} · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if mode == "create" %}Register model{% else %}{{ asset.name }}{% endif %}</h1>
+    <p>Model registry entry.</p>
+  </div>
+  <div class="actions-row">
+    <a class="btn secondary" href="{% url 'ui:model_registry_list' %}">All models</a>
+    {% if mode == "edit" %}
+    <form method="post" action="{% url 'ui:model_registry_delete' asset.id %}" onsubmit="return confirm('Remove model?')">
+      {% csrf_token %}
+      <button class="btn danger" type="submit">Delete</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<form method="post">
+  {% csrf_token %}
+  <label>Key</label>
+  <input type="text" name="key" value="{{ asset.key|default:'' }}" required placeholder="risk_model">
+  <label>Name</label>
+  <input type="text" name="name" value="{{ asset.name|default:'' }}" required>
+  <label>Version</label>
+  <input type="text" name="version" value="{{ asset.version|default:'1.0' }}">
+  <label>Framework</label>
+  <input type="text" name="framework" value="{{ asset.framework|default:'' }}" placeholder="sklearn / pytorch / …">
+  <label>Stage</label>
+  <select name="stage">
+    <option value="draft" {% if asset.stage == "draft" %}selected{% endif %}>draft</option>
+    <option value="staging" {% if asset.stage == "staging" %}selected{% endif %}>staging</option>
+    <option value="production" {% if asset.stage == "production" %}selected{% endif %}>production</option>
+    <option value="retired" {% if asset.stage == "retired" %}selected{% endif %}>retired</option>
+  </select>
+  <label>Artifact URI</label>
+  <input type="text" name="artifact_uri" value="{{ asset.artifact_uri|default:'' }}" placeholder="s3://models/…">
+  <label>Tags (comma-separated)</label>
+  <input type="text" name="tags" value="{% if asset %}{{ asset.tags|join:', ' }}{% endif %}">
+  <label>Description</label>
+  <textarea name="description" rows="2">{{ asset.description|default:'' }}</textarea>
+  <label>Metrics (JSON)</label>
+  <textarea name="metrics_json" rows="8">{{ metrics_json }}</textarea>
+  <div class="form-actions">
+    <button class="btn" type="submit">{% if mode == "create" %}Register{% else %}Save{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

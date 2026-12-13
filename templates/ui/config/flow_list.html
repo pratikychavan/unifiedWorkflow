@@ -1,0 +1,30 @@
+{% extends "ui/base.html" %}
+{% block title %}Flows · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Flows</h1>
+    <p>Validator-managed graphs with role handoffs. Publish to freeze.</p>
+  </div>
+  {% if can_manage %}
+  <a class="btn" href="{% url 'ui:flow_create' %}">New flow</a>
+  {% endif %}
+</div>
+
+{% if flows %}
+<table class="table">
+  <thead><tr><th>Name</th><th>Latest</th><th>Updated</th></tr></thead>
+  <tbody>
+    {% for f in flows %}
+    <tr>
+      <td><a href="{% url 'ui:flow_detail' f.id %}">{{ f.name }}</a></td>
+      <td class="mono">{% with v=f.versions.first %}{% if v %}v{{ v.version }}{% else %}—{% endif %}{% endwith %}</td>
+      <td class="mono">{{ f.updated_at|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No flows yet.</p>
+{% endif %}
+{% endblock %}

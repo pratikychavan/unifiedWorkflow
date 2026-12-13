@@ -1,0 +1,105 @@
+{% extends "ui/base.html" %}
+{% block title %}Events · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Events</h1>
+    <p>Inject an external callback into a live task (demo approval path).</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section>
+    <form method="post" class="surface-form">
+      {% csrf_token %}
+      <label>Task</label>
+      <select name="task_id" required>
+        {% for t in tasks %}
+        <option value="{{ t.id }}">
+          {{ t.display_id|default:t.id|truncatechars:12 }} · {{ t.title|default:"Untitled" }} · {{ t.current_state_key }}
+        </option>
+        {% empty %}
+        <option value="">No tasks</option>
+        {% endfor %}
+      </select>
+      <label>Event type</label>
+      {% if event_types %}
+      <select name="event_type">
+        {% for et in event_types %}
+        <option value="{{ et }}">{{ et }}</option>
+        {% endfor %}
+      </select>
+      {% else %}
+      <input type="text" name="event_type" required placeholder="EXTERNAL_APPROVAL_RECEIVED">
+      {% endif %}
+      <label>Idempotency key</label>
+      {{ form.idempotency_key }}
+
+      <div class="panel">
+        <h2>Payload</h2>
+        <table class="table editable-rows" id="payload-rows">
+          <thead><tr><th>Key</th><th>Value</th><th>Type</th><th></th></tr></thead>
+          <tbody>
+            {% for row in payload_rows %}
+            <tr class="row-item">
+              <td><input type="text" name="payload_key" value="{{ row.key }}"></td>
+              <td><input type="text" name="payload_value" value="{{ row.value }}"></td>
+              <td>
+                <select name="payload_type">
+                  <option value="string" {% if row.type == "string" %}selected{% endif %}>Text</option>
+                  <option value="number" {% if row.type == "number" %}selected{% endif %}>Number</option>
+                  <option value="boolean" {% if row.type == "boolean" %}selected{% endif %}>Yes/No</option>
+                </select>
+              </td>
+              <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <button type="button" class="btn secondary" onclick="addPayloadRow()">Add field</button>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn" type="submit">Ingest event</button>
+      </div>
+    </form>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h2>Recent receipts</h2>
+      {% if receipts %}
+      <table class="table">
+        <thead><tr><th>Type</th><th>Status</th><th>Task</th></tr></thead>
+        <tbody>
+          {% for r in receipts %}
+          <tr>
+            <td class="mono">{{ r.event_type }}</td>
+            <td><span class="state-chip">{{ r.status }}</span></td>
+            <td class="mono">{% if r.task_id %}<a href="{% url 'ui:task_detail' r.task_id %}">{{ r.task.display_id|default:r.task_id|truncatechars:12 }}</a>{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No receipts yet.</p>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+
+<template id="payload-row-template">
+  <tr class="row-item">
+    <td><input type="text" name="payload_key" value=""></td>
+    <td><input type="text" name="payload_value" value=""></td>
+    <td>
+      <select name="payload_type">
+        <option value="string">Text</option>
+        <option value="number">Number</option>
+        <option value="boolean">Yes/No</option>
+      </select>
+    </td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "ui/base.html" %}
+{% block title %}Action · Nimbus{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ action.title }}</h1>
+    <p>{{ action.description|default:"Review and decide the next governance step." }}</p>
+  </div>
+  <a class="btn secondary" href="{% url 'ui:action_list' %}">Inbox</a>
+</div>
+
+<div class="meta-row">
+  <div><strong>Status</strong> <span class="mono">{{ action.status }}</span></div>
+  <div><strong>Task state</strong> <span class="state-chip">{{ action.state_key }}</span></div>
+  <div><strong>Action rev</strong> <span class="mono">r{{ action.action_revision }}</span></div>
+  <div><strong>Task rev</strong> <span class="mono">r{{ action.task.state_revision }}</span></div>
+  <div><strong>Task</strong> <a class="mono" href="{% url 'ui:task_detail' action.task_id %}">{{ action.task_id|truncatechars:13 }}</a></div>
+</div>
+
+{% if action.status == "OPEN" %}
+<form method="post" action="{% url 'ui:action_submit' action.id %}">
+  {% csrf_token %}
+  <label for="id_decision_type">Decision</label>
+  {{ form.decision_type }}
+  <label for="id_to_state">Target state</label>
+  <select name="to_state" id="id_to_state">
+    <option value="">—</option>
+    {% for edge in outgoing %}
+    <option value="{{ edge.to_state }}" {% if form.to_state.value == edge.to_state %}selected{% endif %}>
+      {{ edge.to_state }} ({{ edge.mode }} / {{ edge.key }})
+    </option>
+    {% endfor %}
+  </select>
+  <input type="hidden" name="expected_action_revision" value="{{ action.action_revision }}">
+  <input type="hidden" name="expected_task_revision" value="{{ action.task.state_revision }}">
+  <label for="id_comments">Comments</label>
+  {{ form.comments }}
+  <div class="form-actions">
+    <button class="btn" type="submit">Submit decision</button>
+  </div>
+</form>
+{% else %}
+<div class="panel">
+  <h2>Decision</h2>
+  <pre class="mono">{{ action.decision }}</pre>
+  <p>{{ action.comments }}</p>
+</div>
+{% endif %}
+{% endblock %}

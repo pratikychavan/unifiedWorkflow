@@ -1,0 +1,30 @@
+{% if outputs %}
+<div class="rich-outputs">
+  {% for key, value in outputs.items %}
+    {% if key != "_meta" %}
+    <article class="output-block">
+      <header>
+        <strong class="mono">{{ key }}</strong>
+        {% if value.media_type %}<span class="state-chip">{{ value.media_type }}</span>{% endif %}
+      </header>
+      {% if value.media_type == "image" %}
+        <img src="{{ value.url }}" alt="{{ value.alt|default:key }}" class="output-image">
+        {% if value.description %}<p class="empty">{{ value.description }}</p>{% endif %}
+      {% elif value.media_type == "html" %}
+        <div class="output-html">{{ value.html|safe }}</div>
+      {% elif value.media_type == "file" %}
+        <div class="meta-row">
+          <div><strong>File</strong> <span class="mono">{{ value.filename }}</span></div>
+          <div><strong>MIME</strong> <span class="mono">{{ value.mime_type }}</span></div>
+          <div><strong>Size</strong> <span class="mono">{{ value.size_bytes }} B</span></div>
+        </div>
+        <a class="btn secondary" download="{{ value.filename }}"
+           href="data:{{ value.mime_type }};base64,{{ value.content_base64 }}">Download placeholder</a>
+      {% else %}
+        <pre class="mono output-scalar">{{ value }}</pre>
+      {% endif %}
+    </article>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}

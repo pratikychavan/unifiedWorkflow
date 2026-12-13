@@ -1,0 +1,9 @@
+{% if field_form.fields %}
+  {% for bound in field_form %}
+  <label for="{{ bound.id_for_label }}">{{ bound.label }}</label>
+  {{ bound }}
+  {% if bound.errors %}<div class="flash"><li class="error">{{ bound.errors|striptags }}</li></div>{% endif %}
+  {% endfor %}
+{% else %}
+<p class="empty">This template has no fields.</p>
+{% endif %}
