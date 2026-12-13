@@ -12,7 +12,12 @@ FIELD_TYPE_CHOICES = [
     ("string", "Text"),
     ("number", "Number"),
     ("boolean", "Yes / No"),
+    ("data_key", "Data registry key"),
+    ("model_key", "Model registry key"),
+    ("udf_key", "UDF key"),
 ]
+
+_ALLOWED_FIELD_TYPES = {c[0] for c in FIELD_TYPE_CHOICES}
 
 EXECUTION_MODE_CHOICES = [
     ("AUTOMATIC", "Automatic"),
@@ -35,9 +40,13 @@ def build_task_field_form(
     field_defs: list[dict],
     data=None,
     initial: dict | None = None,
+    catalogs: dict[str, list[tuple[str, str]]] | None = None,
 ) -> forms.Form:
     """Dynamically build a form from template field definitions."""
+    from ui.key_pickers import KeyPickerWidget, load_key_catalogs, resolve_key_kind
+
     initial = initial or {}
+    catalogs = catalogs if catalogs is not None else load_key_catalogs()
     attrs: dict[str, Any] = {"__module__": __name__}
 
     for field in field_defs:
@@ -68,11 +77,25 @@ def build_task_field_form(
                 initial=value,
             )
         else:
+            kind = resolve_key_kind(field)
+            widget: forms.Widget
+            if kind:
+                blank = {
+                    "data_key": "— select data asset —",
+                    "model_key": "— select model —",
+                    "udf_key": "— select UDF —",
+                }.get(kind, "— select —")
+                widget = KeyPickerWidget(
+                    choices=catalogs.get(kind) or [],
+                    blank_label=blank,
+                )
+            else:
+                widget = forms.TextInput()
             attrs[key] = forms.CharField(
                 required=required,
                 label=label,
                 initial="" if value is None else value,
-                widget=forms.TextInput(),
+                widget=widget,
             )
 
     DynamicTaskForm = type("DynamicTaskForm", (forms.Form,), attrs)
@@ -113,7 +136,7 @@ def parse_template_fields_from_post(post) -> list[dict]:
         if not name:
             continue
         ftype = types[i] if i < len(types) else "string"
-        if ftype not in {"string", "number", "boolean"}:
+        if ftype not in _ALLOWED_FIELD_TYPES:
             ftype = "string"
         required = str(i) in required_idx
         fields.append({"name": name, "type": ftype, "required": bool(required)})
@@ -126,7 +149,10 @@ def parse_flow_draft_from_post(post) -> dict:
     state_keys = post.getlist("state_key")
     state_names = post.getlist("state_name")
     state_modes = post.getlist("state_execution_mode")
-    state_pipelines = post.getlist("state_pipeline")
+    state_pipelines = [
+        "" if (p or "").strip() == "__custom__" else (p or "").strip()
+        for p in post.getlist("state_pipeline")
+    ]
     state_roles = post.getlist("state_assign_role")
 
     existing_raw = post.get("existing_states_json") or "[]"
@@ -147,6 +173,8 @@ def parse_flow_draft_from_post(post) -> dict:
         name = (map_names[i] if i < len(map_names) else "").strip()
         source = (map_sources[i] if i < len(map_sources) else "").strip()
         udf = (map_udfs[i] if i < len(map_udfs) else "").strip()
+        if udf == "__custom__":
+            udf = ""
         if not sk or not name or not source:
             continue
         input_maps.setdefault(sk, {})[name] = source

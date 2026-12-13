@@ -34,12 +34,8 @@
           </select>
         </td>
         <td>
-          <select name="state_pipeline">
-            <option value="">— none —</option>
-            {% for u in udfs %}
-            <option value="{{ u.key }}" {% if s.pipeline == u.key or s.udf == u.key %}selected{% endif %}>{{ u.name }} ({{ u.key }})</option>
-            {% endfor %}
-          </select>
+          {% firstof s.pipeline s.udf as pipe_val %}
+          {% include "ui/partials/udf_key_picker.html" with name="state_pipeline" value=pipe_val blank="— none —" %}
         </td>
         <td>
           <select name="state_assign_role">
@@ -63,12 +59,7 @@
           </select>
         </td>
         <td>
-          <select name="state_pipeline">
-            <option value="">— none —</option>
-            {% for u in udfs %}
-            <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
-            {% endfor %}
-          </select>
+          {% include "ui/partials/udf_key_picker.html" with name="state_pipeline" value="" blank="— none —" %}
         </td>
         <td>
           <select name="state_assign_role">
@@ -117,14 +108,7 @@
           </select>
         </td>
         <td>
-          <select name="sim_udf" class="sim-udf" required>
-            <option value="">— UDF —</option>
-            {% for u in udfs %}
-            <option value="{{ u.key }}" {% if row.udf == u.key %}selected{% endif %}>
-              {{ u.name }} ({{ u.key }})
-            </option>
-            {% endfor %}
-          </select>
+          {% include "ui/partials/udf_key_picker.html" with name="sim_udf" value=row.udf blank="— UDF —" select_class="sim-udf" required=True %}
         </td>
         <td><input type="text" name="sim_name" value="{{ row.name }}" placeholder="model_name" required></td>
         <td><input type="text" name="sim_source" value="{{ row.source }}" placeholder="task.data.model_name" required></td>
@@ -141,12 +125,7 @@
           </select>
         </td>
         <td>
-          <select name="sim_udf" class="sim-udf">
-            <option value="">— UDF —</option>
-            {% for u in udfs %}
-            <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
-            {% endfor %}
-          </select>
+          {% include "ui/partials/udf_key_picker.html" with name="sim_udf" value="" blank="— UDF —" select_class="sim-udf" %}
         </td>
         <td><input type="text" name="sim_name" value="" placeholder="model_name"></td>
         <td><input type="text" name="sim_source" value="" placeholder="task.data.model_name"></td>
@@ -248,12 +227,7 @@
       </select>
     </td>
     <td>
-      <select name="state_pipeline">
-        <option value="">— none —</option>
-        {% for u in udfs %}
-        <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
-        {% endfor %}
-      </select>
+      {% include "ui/partials/udf_key_picker.html" with name="state_pipeline" value="" blank="— none —" %}
     </td>
     <td>
       <select name="state_assign_role">
@@ -278,12 +252,7 @@
       </select>
     </td>
     <td>
-      <select name="sim_udf" class="sim-udf">
-        <option value="">— UDF —</option>
-        {% for u in udfs %}
-        <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
-        {% endfor %}
-      </select>
+      {% include "ui/partials/udf_key_picker.html" with name="sim_udf" value="" blank="— UDF —" select_class="sim-udf" %}
     </td>
     <td><input type="text" name="sim_name" value="" placeholder="model_name"></td>
     <td><input type="text" name="sim_source" value="" placeholder="task.data.model_name"></td>

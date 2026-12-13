@@ -1,0 +1,13 @@
+{# Named UDF key select with Custom key… text fallback. Expects: name, udfs, value, blank (optional), required (optional), select_class (optional), extra_attrs (optional). #}
+{% with pipe=value|default_if_none:'' %}
+<div class="key-picker key-picker-named" data-current="{{ pipe }}">
+  <select name="{{ name }}" class="key-picker-select{% if select_class %} {{ select_class }}{% endif %}"{% if required %} required{% endif %}{% if extra_attrs %} {{ extra_attrs }}{% endif %}>
+    <option value="">{{ blank|default:"— none —" }}</option>
+    {% for u in udfs %}
+    <option value="{{ u.key }}"{% if pipe == u.key %} selected{% endif %}>{{ u.name }} ({{ u.key }})</option>
+    {% endfor %}
+    <option value="__custom__">Custom key…</option>
+  </select>
+  <input type="text" class="mono key-picker-custom" value="" placeholder="custom UDF key" hidden autocomplete="off">
+</div>
+{% endwith %}

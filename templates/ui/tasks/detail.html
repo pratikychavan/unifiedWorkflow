@@ -8,6 +8,19 @@
     <p><span class="mono">{{ task.display_id|default:task.id }}</span></p>
   </div>
   <div class="actions-row">
+    {% if not task.is_terminal %}
+    <span class="live-badge" title="Page refreshes when state or UDF run status changes">
+      <span class="live-dot" aria-hidden="true"></span> Live
+    </span>
+    <div id="task-live-poll"
+         class="live-poll"
+         hx-get="{% url 'ui:task_poll' task.id %}?fp={{ live_fp|urlencode }}"
+         hx-trigger="every 3s[document.visibilityState=='visible' && !document.body.classList.contains('poll-paused')]"
+         hx-swap="none"
+         aria-hidden="true"></div>
+    {% else %}
+    <span class="live-badge is-idle" title="Terminal state — auto-refresh off">Settled</span>
+    {% endif %}
     <a class="btn secondary" href="{% url 'ui:my_task_list' %}">My tasks</a>
     <a class="btn secondary" href="{% url 'ui:task_list' %}">All tasks</a>
   </div>
@@ -249,18 +262,26 @@
         {% csrf_token %}
         <input type="hidden" name="form" value="binding">
         <label>UDF</label>
-        <select name="udf_key" id="binding-udf"
-          hx-get="{% url 'ui:task_binding_outputs' task.id %}"
-          hx-target="#binding-maps"
-          hx-trigger="change"
-          hx-include="[name='udf_key']">
-          <option value="">— use flow default{% if flow_udf %} ({{ flow_udf }}){% endif %} —</option>
-          {% for u in udfs %}
-          <option value="{{ u.key }}" {% if has_task_override and binding.udf_key == u.key %}selected{% endif %}>
-            {{ u.name }} ({{ u.key }})
-          </option>
-          {% endfor %}
-        </select>
+        {% with override_key=binding.udf_key|default:"" %}
+        <div class="key-picker key-picker-named" data-current="{% if has_task_override %}{{ override_key }}{% endif %}">
+          <select name="udf_key" id="binding-udf" class="key-picker-select"
+            hx-get="{% url 'ui:task_binding_outputs' task.id %}"
+            hx-target="#binding-maps"
+            hx-trigger="change"
+            hx-include="[name='udf_key']">
+            <option value="">— use flow default{% if flow_udf %} ({{ flow_udf }}){% endif %} —</option>
+            {% for u in udfs %}
+            <option value="{{ u.key }}"{% if has_task_override and override_key == u.key %} selected{% endif %}>
+              {{ u.name }} ({{ u.key }})
+            </option>
+            {% endfor %}
+            <option value="__custom__">Custom key…</option>
+          </select>
+          <input type="text" class="mono key-picker-custom" value="" placeholder="custom UDF key" hidden autocomplete="off"
+            data-hx-get="{% url 'ui:task_binding_outputs' task.id %}"
+            data-hx-target="#binding-maps">
+        </div>
+        {% endwith %}
         <div id="binding-maps">
           {% include "ui/partials/task_binding_maps.html" with customize_mode=has_task_override %}
         </div>
@@ -344,7 +365,7 @@
       </div>
       <div id="history-panel"
            hx-get="{% url 'ui:task_history_partial' task.id %}?kind={{ history_kind }}"
-           hx-trigger="load"
+           hx-trigger="load{% if not task.is_terminal %}, every 5s[document.visibilityState=='visible' && !document.body.classList.contains('poll-paused')]{% endif %}"
            hx-swap="innerHTML">
         <p class="empty">Loading…</p>
       </div>

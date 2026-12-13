@@ -7,6 +7,15 @@
     <p>{% if scope == "mine" %}Tasks assigned to you or reported by you.{% else %}All task instances in the workspace.{% endif %}</p>
   </div>
   <div class="actions-row">
+    <span class="live-badge" title="List refreshes when any visible task changes">
+      <span class="live-dot" aria-hidden="true"></span> Live
+    </span>
+    <div id="task-list-live-poll"
+         class="live-poll"
+         hx-get="{% url 'ui:task_list_poll' %}?scope={{ scope|urlencode }}&amp;state={{ selected_state|urlencode }}&amp;q={{ q|urlencode }}&amp;fp={{ live_fp|urlencode }}"
+         hx-trigger="every 5s[document.visibilityState=='visible' && !document.body.classList.contains('poll-paused')]"
+         hx-swap="none"
+         aria-hidden="true"></div>
     {% if scope == "mine" %}
     <a class="btn secondary" href="{% url 'ui:task_list' %}">All tasks</a>
     {% else %}

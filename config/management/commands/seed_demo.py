@@ -411,13 +411,13 @@ DEMO_TEMPLATE_DRAFT = {
         },
         {
             "name": "model_registry_key",
-            "type": "string",
+            "type": "model_key",
             "required": False,
             "description": "Key in the Model Registry (e.g. risk_score_v1)",
         },
         {
             "name": "dataset_key",
-            "type": "string",
+            "type": "data_key",
             "required": False,
             "description": "Key in the Data Registry used for validation features",
         },

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -43,6 +46,43 @@ User = get_user_model()
 
 def _assignable_users():
     return User.objects.filter(is_active=True).order_by("username")
+
+
+def _task_live_fingerprint(task: TaskInstance) -> str:
+    """Compact token covering state, runs, and open actions (for auto-refresh)."""
+    latest = (
+        PipelineExecution.objects.filter(task=task)
+        .order_by("-created_at")
+        .values_list("id", "status")
+        .first()
+    )
+    latest_bit = f"{latest[0]}:{latest[1]}" if latest else "-"
+    open_actions = task.governance_actions.filter(status="OPEN").count()
+    updated = task.updated_at.isoformat() if task.updated_at else ""
+    return (
+        f"{task.current_state_key}|r{task.state_revision}|{latest_bit}|"
+        f"a{open_actions}|{updated}|t{int(bool(task.is_terminal))}"
+    )
+
+
+def _tasks_list_fingerprint(tasks) -> str:
+    parts = []
+    for t in list(tasks)[:100]:
+        updated = t.updated_at.isoformat() if t.updated_at else ""
+        parts.append(
+            f"{t.id}:{t.current_state_key}:{t.state_revision}:{updated}"
+        )
+    return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:20]
+
+
+def _hx_refresh_if_changed(request, current_fp: str) -> HttpResponse:
+    """204 no-op, or tell HTMX to reload when the client fingerprint is stale."""
+    client_fp = (request.GET.get("fp") or "").strip()
+    response = HttpResponse(status=204)
+    response["Cache-Control"] = "no-store"
+    if client_fp and client_fp != current_fp:
+        response["HX-Refresh"] = "true"
+    return response
 
 
 def _published_templates():
@@ -94,17 +134,19 @@ def _render_task_list(request, *, scope: str):
         .values_list("current_state_key", flat=True)
         .distinct()
     )
+    tasks = list(qs[:100])
     return render(
         request,
         "ui/tasks/list.html",
         {
-            "tasks": qs[:100],
+            "tasks": tasks,
             "states": states,
             "selected_state": state,
             "q": q,
             "scope": scope,
             "nav": "my-tasks" if scope == "mine" else "tasks",
             "page_title": "My tasks" if scope == "mine" else "All tasks",
+            "live_fp": _tasks_list_fingerprint(tasks),
         },
     )
 
@@ -392,8 +434,41 @@ def task_detail(request, task_id):
             "operators": OPERATORS,
             "to_states": to_states,
             "users": _assignable_users(),
+            "live_fp": _task_live_fingerprint(task),
             "nav": "tasks",
         },
+    )
+
+
+@login_required
+@require_GET
+def task_poll(request, task_id):
+    """HTMX poll: refresh the page when task state / run status changes."""
+    task = get_object_or_404(TaskInstance, pk=task_id)
+    return _hx_refresh_if_changed(request, _task_live_fingerprint(task))
+
+
+@login_required
+@require_GET
+def task_list_poll(request):
+    """HTMX poll for task list pages."""
+    scope = (request.GET.get("scope") or "all").strip() or "all"
+    if scope not in ("all", "mine"):
+        scope = "all"
+    qs = TaskInstance.objects.all()
+    if scope == "mine":
+        qs = qs.filter(Q(assignee=request.user) | Q(created_by=request.user))
+    state = (request.GET.get("state") or "").strip()
+    if state:
+        qs = qs.filter(current_state_key=state)
+    q = (request.GET.get("q") or "").strip()
+    if q:
+        qs = qs.filter(Q(display_id__icontains=q) | Q(title__icontains=q))
+    return _hx_refresh_if_changed(
+        request,
+        _tasks_list_fingerprint(
+            qs.only("id", "current_state_key", "state_revision", "updated_at")[:100]
+        ),
     )
 
 
