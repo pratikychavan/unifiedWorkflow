@@ -1,4 +1,4 @@
-"""Nimbus-owned bare git repos — source of truth for UDF packages."""
+"""Causality-owned bare git repos — source of truth for UDF packages."""
 
 from __future__ import annotations
 
@@ -92,23 +92,43 @@ def file_remote_url(bare: Path) -> str:
     return bare.resolve().as_uri()
 
 
+def _entrypoint_at_head(bare: Path, entry: str) -> str | None:
+    """Return entrypoint contents at bare HEAD, or None if missing."""
+    try:
+        return _run(
+            ["git", "--git-dir", str(bare), "show", f"HEAD:{entry}"]
+        ).stdout
+    except subprocess.CalledProcessError:
+        return None
+
+
 def ensure_package_repo(
-    package: UdfPackage, *, tenant_slug: str | None = None
+    package: UdfPackage,
+    *,
+    tenant_slug: str | None = None,
+    force_sync: bool = False,
 ) -> str:
-    """Create bare repo + initial commit from package.source_code. Returns remote URL."""
+    """
+    Create bare repo and keep HEAD entrypoint aligned with package.source_code.
+
+    Returns remote URL. Re-seeds / commits when the repo is empty or the stored
+    source_code differs from what's on main (so seed updates are not stuck on
+    stale stub checkouts).
+    """
     if not getattr(settings, "GITSERVER_ENABLED", True):
         return package.git_url or ""
 
     tenant_slug = tenant_slug or tenant_slug_or_default()
     bare = bare_repo_path(tenant_slug, package.key)
     bare.parent.mkdir(parents=True, exist_ok=True)
+    entry = package.entrypoint or "main.py"
+    desired = package.source_code or ""
 
     if not (bare / "HEAD").exists():
         _run(["git", "init", "--bare", str(bare)])
         _run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=bare)
 
     remote = file_remote_url(bare)
-    # Seed initial commit if repo has no commits
     empty = True
     try:
         _run(["git", "--git-dir", str(bare), "rev-parse", "HEAD"])
@@ -116,24 +136,60 @@ def ensure_package_repo(
     except subprocess.CalledProcessError:
         empty = True
 
-    if empty:
+    head_src = None if empty else _entrypoint_at_head(bare, entry)
+    needs_push = empty or force_sync or (head_src is None) or (head_src != desired)
+
+    if needs_push:
         staging = bare.parent / f".seed_{package.key}"
         if staging.exists():
             shutil.rmtree(staging)
         staging.mkdir(parents=True)
-        entry = package.entrypoint or "main.py"
-        (staging / entry).write_text(package.source_code or "", encoding="utf-8")
-        (staging / "README.md").write_text(
-            f"# {package.name}\n\nUDF package `{package.key}`\n", encoding="utf-8"
-        )
-        _run(["git", "init", "-b", "main"], cwd=staging)
-        _run(["git", "config", "user.email", "nimbus@local"], cwd=staging)
-        _run(["git", "config", "user.name", "Nimbus"], cwd=staging)
-        _run(["git", "add", "-A"], cwd=staging)
-        _run(["git", "commit", "-m", "Initial UDF package"], cwd=staging)
-        _run(["git", "remote", "add", "origin", remote], cwd=staging)
-        _run(["git", "push", "-u", "origin", "main"], cwd=staging)
-        shutil.rmtree(staging, ignore_errors=True)
+        try:
+            if empty:
+                _run(["git", "init", "-b", "main"], cwd=staging)
+                _run(["git", "remote", "add", "origin", remote], cwd=staging)
+            else:
+                _run(["git", "clone", remote, str(staging)])
+            _run(["git", "config", "user.email", "causality@local"], cwd=staging)
+            _run(["git", "config", "user.name", "Causality"], cwd=staging)
+            (staging / entry).write_text(desired, encoding="utf-8")
+            readme = staging / "README.md"
+            if not readme.exists():
+                readme.write_text(
+                    f"# {package.name}\n\nUDF package `{package.key}`\n",
+                    encoding="utf-8",
+                )
+            _run(["git", "add", "-A"], cwd=staging)
+            status = subprocess.run(
+                ["git", "status", "--porcelain"],
+                cwd=str(staging),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            if status.stdout.strip():
+                msg = "Initial UDF package" if empty else "Sync UDF source from Causality"
+                _run(["git", "commit", "-m", msg], cwd=staging)
+                _run(["git", "push", "-u", "origin", "HEAD:main"], cwd=staging)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+        # IDE / durable workspace should pick up the new commit next clone/update.
+        ws = workspace_path(tenant_slug, package.key)
+        git_dir = ws / ".git"
+        if git_dir.exists():
+            try:
+                subprocess.run(
+                    ["git", "config", "--global", "--add", "safe.directory", str(ws)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                _run(["git", "fetch", "origin"], cwd=ws)
+                _run(["git", "reset", "--hard", "origin/main"], cwd=ws)
+                ensure_workspace_writable(ws)
+            except subprocess.CalledProcessError as exc:
+                logger.warning("workspace reset after sync failed: %s", exc.stderr)
 
     package.git_url = remote
     package.git_ref = package.git_ref or "main"
@@ -180,8 +236,8 @@ def clone_or_update_workspace(
         _run(
             ["git", "clone", "--branch", ref, package.git_url, str(dest)]
         )
-        _run(["git", "config", "user.email", "nimbus@local"], cwd=dest)
-        _run(["git", "config", "user.name", "Nimbus"], cwd=dest)
+        _run(["git", "config", "user.email", "causality@local"], cwd=dest)
+        _run(["git", "config", "user.name", "Causality"], cwd=dest)
 
     ensure_workspace_writable(dest)
     return dest
@@ -191,7 +247,7 @@ def publish_workspace(
     package: UdfPackage,
     *,
     tenant_slug: str | None = None,
-    message: str = "Publish from Nimbus IDE",
+    message: str = "Publish from Causality IDE",
 ) -> str:
     """Commit + push workspace; refresh source_code cache from entrypoint. Returns sha."""
     tenant_slug = tenant_slug or tenant_slug_or_default()

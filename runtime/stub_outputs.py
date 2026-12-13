@@ -25,9 +25,19 @@ def build_package_outputs(
     if "status" not in outputs:
         outputs["status"] = "ok"
     # Explicit stub keys always win (tests / forced demo paths)
-    for key in ("documents_valid", "score", "status", "tier"):
+    for key in ("documents_valid", "score", "status", "tier", "approved"):
         if key in stub:
             outputs[key] = stub[key]
+    # Auto sign-off stubs: derive approved from score when not set
+    if "approved" not in outputs:
+        score = outputs.get("score", stub.get("score"))
+        try:
+            if score is not None:
+                outputs["approved"] = float(score) >= 0.7
+        except (TypeError, ValueError):
+            pass
+    if udf_ref == "final_signoff" and "approved" not in outputs:
+        outputs["approved"] = True
     outputs["_meta"] = {
         "udf_ref": udf_ref,
         "placeholder": True,

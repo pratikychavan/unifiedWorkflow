@@ -23,6 +23,7 @@ from ui.views.pipelines_ui import (
     udf_ide_status,
     udf_ide_stop,
     udf_list,
+    udf_run_detail,
 )
 from ui.views.registries_ui import (
     data_registry_create,
@@ -44,6 +45,7 @@ from ui.views.tasks import (
     task_list,
     task_patch_data,
     task_pipeline,
+    task_run_detail,
     task_transition,
 )
 
@@ -59,6 +61,7 @@ __all__ = [
     "task_patch_data",
     "task_transition",
     "task_pipeline",
+    "task_run_detail",
     "task_history_partial",
     "action_list",
     "action_detail",
@@ -84,6 +87,7 @@ __all__ = [
     "udf_ide_stop",
     "udf_ide_publish",
     "udf_ide_status",
+    "udf_run_detail",
     "data_registry_list",
     "data_registry_create",
     "data_registry_detail",

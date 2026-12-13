@@ -33,7 +33,8 @@ def _unauthorized():
 
 def _bind_tenant(request) -> Tenant | None:
     slug = (
-        request.headers.get("X-Nimbus-Tenant")
+        request.headers.get("X-Causality-Tenant")
+        or request.headers.get("X-Nimbus-Tenant")  # legacy
         or request.GET.get("tenant")
         or ""
     ).strip()
@@ -50,7 +51,8 @@ def _bind_tenant(request) -> Tenant | None:
 
 def _package_key(request) -> str:
     return (
-        request.headers.get("X-Nimbus-Package")
+        request.headers.get("X-Causality-Package")
+        or request.headers.get("X-Nimbus-Package")  # legacy
         or request.GET.get("package")
         or ""
     ).strip()
@@ -64,7 +66,7 @@ def warpdrive_health(request):
     return JsonResponse(
         {
             "ok": True,
-            "service": "nimbus",
+            "service": "causality",
             "warpdrive": True,
             "time": timezone.now().isoformat(),
         }
@@ -108,7 +110,7 @@ def warpdrive_package(request, key: str):
     if not _token_ok(request):
         return _unauthorized()
     if _bind_tenant(request) is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     package = UdfPackage.objects.filter(key=key).first()
     if package is None:
         return JsonResponse({"detail": "Package not found"}, status=404)
@@ -133,7 +135,7 @@ def warpdrive_inputs(request):
         return _unauthorized()
     tenant = _bind_tenant(request)
     if tenant is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     pkg_key = _package_key(request)
     # Prefer last completed job inputs for this package
     job = None
@@ -146,14 +148,16 @@ def warpdrive_inputs(request):
         )
     if job and isinstance(job.input_snapshot, dict):
         return JsonResponse(job.input_snapshot)
-    # Fallback: workspace .nimbus/inputs.json
+    # Fallback: workspace .causality/inputs.json (or legacy .nimbus)
     if pkg_key:
-        path = workspace_path(tenant.slug, pkg_key) / ".nimbus" / "inputs.json"
-        if path.is_file():
-            try:
-                return JsonResponse(json.loads(path.read_text(encoding="utf-8")))
-            except json.JSONDecodeError:
-                pass
+        root = workspace_path(tenant.slug, pkg_key)
+        for dirname in (".causality", ".nimbus"):
+            path = root / dirname / "inputs.json"
+            if path.is_file():
+                try:
+                    return JsonResponse(json.loads(path.read_text(encoding="utf-8")))
+                except json.JSONDecodeError:
+                    pass
     return JsonResponse({})
 
 
@@ -164,7 +168,7 @@ def warpdrive_outputs(request):
         return _unauthorized()
     tenant = _bind_tenant(request)
     if tenant is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     try:
         body = json.loads(request.body.decode("utf-8") or "{}")
     except json.JSONDecodeError:
@@ -176,7 +180,7 @@ def warpdrive_outputs(request):
     if not pkg_key:
         return JsonResponse({"detail": "package_key required"}, status=400)
 
-    out_dir = workspace_path(tenant.slug, pkg_key) / ".nimbus"
+    out_dir = workspace_path(tenant.slug, pkg_key) / ".causality"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "outputs.json"
     out_path.write_text(json.dumps(outputs, indent=2, default=str) + "\n", encoding="utf-8")
@@ -238,7 +242,7 @@ def warpdrive_data_assets(request):
     if not _token_ok(request):
         return _unauthorized()
     if _bind_tenant(request) is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     from registries.models import DataAsset
 
     items = [_serialize_data_asset(a) for a in DataAsset.objects.all()[:200]]
@@ -251,7 +255,7 @@ def warpdrive_data_asset(request, key: str):
     if not _token_ok(request):
         return _unauthorized()
     if _bind_tenant(request) is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     from registries.models import DataAsset
 
     asset = DataAsset.objects.filter(key=key).first()
@@ -266,7 +270,7 @@ def warpdrive_model_assets(request):
     if not _token_ok(request):
         return _unauthorized()
     if _bind_tenant(request) is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     from registries.models import ModelAsset
 
     items = [_serialize_model_asset(a) for a in ModelAsset.objects.all()[:200]]
@@ -279,7 +283,7 @@ def warpdrive_model_asset(request, key: str):
     if not _token_ok(request):
         return _unauthorized()
     if _bind_tenant(request) is None:
-        return JsonResponse({"detail": "X-Nimbus-Tenant required"}, status=400)
+        return JsonResponse({"detail": "X-Causality-Tenant required"}, status=400)
     from registries.models import ModelAsset
 
     asset = ModelAsset.objects.filter(key=key).first()

@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from typing import BinaryIO
 
-from warpdrive.context import ensure_nimbus_dir, get_context
+from warpdrive.context import ensure_causality_dir, get_context
 
 
 def save_artifact(
@@ -16,13 +16,13 @@ def save_artifact(
     media_type: str = "application/octet-stream",
 ) -> Path:
     """
-    Copy/write a file under `.nimbus/artifacts/<name>`.
+    Copy/write a file under `.causality/artifacts/<name>`.
 
     Returns the absolute path written. Call `save_outputs` separately to
     reference the artifact in the result payload (e.g. outputs["report"] = path).
     """
     ctx = get_context()
-    ensure_nimbus_dir(ctx)
+    ensure_causality_dir(ctx)
     safe = Path(name).name
     dest = ctx.artifacts_dir / safe
 

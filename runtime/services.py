@@ -107,11 +107,30 @@ def execute_job(job: RuntimeJob) -> RuntimeJob:
         timeout_sec=timeout,
     )
 
+    job.source_snapshot = getattr(result, "source_snapshot", "") or ""
+    job.source_entrypoint = (
+        getattr(result, "source_entrypoint", "") or package.entrypoint or "main.py"
+    )
+    job.source_git_sha = getattr(result, "source_git_sha", "") or ""
+    audit_fields = [
+        "source_snapshot",
+        "source_entrypoint",
+        "source_git_sha",
+        "updated_at",
+    ]
+
     if not result.success:
         job.status = RuntimeJob.Status.FAILED
         job.error = result.error
         job.completed_at = timezone.now()
-        job.save(update_fields=["status", "error", "completed_at", "updated_at"])
+        job.save(
+            update_fields=[
+                "status",
+                "error",
+                "completed_at",
+                *audit_fields,
+            ]
+        )
         complete_pipeline_execution(
             job.execution_id,
             outputs={},
@@ -123,7 +142,14 @@ def execute_job(job: RuntimeJob) -> RuntimeJob:
     job.status = RuntimeJob.Status.COMPLETED
     job.outputs = result.outputs
     job.completed_at = timezone.now()
-    job.save(update_fields=["status", "outputs", "completed_at", "updated_at"])
+    job.save(
+        update_fields=[
+            "status",
+            "outputs",
+            "completed_at",
+            *audit_fields,
+        ]
+    )
     refresh_output_schema(package, result.outputs)
     complete_pipeline_execution(
         job.execution_id,

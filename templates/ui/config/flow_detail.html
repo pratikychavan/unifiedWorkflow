@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% block title %}{{ flow.name }} · Nimbus{% endblock %}
+{% block title %}{{ flow.name }} · Causality{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
@@ -36,6 +36,12 @@
   </div>
 </div>
 {% endif %}
+
+<div class="panel">
+  <h2>UDF associations</h2>
+  <p class="muted">Which UDF package each state will run (from the draft / published graph).</p>
+  {% include "ui/partials/flow_udf_map.html" with flow_udfs=flow_udfs draft_mode=True %}
+</div>
 
 <div class="panel">
   <h2>Published versions</h2>

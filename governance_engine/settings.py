@@ -1,4 +1,4 @@
-"""Django settings for the Nimbus Governance Engine."""
+"""Django settings for the Causality Governance Engine."""
 
 import copy
 import os
@@ -10,7 +10,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-dev-only")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = os.environ.get(
-    "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,.localhost,.nimbus.local"
+    "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,.localhost,.causality.local"
 ).split(",")
 # Required for POST via edge (Origin: http://demo.localhost:8000).
 CSRF_TRUSTED_ORIGINS = [
@@ -197,7 +197,7 @@ else:
     CODE_SERVER_ENABLED = os.environ.get("CODE_SERVER_ENABLED", "1") == "1"
 GIT_REPOS_ROOT = Path(os.environ.get("GIT_REPOS_ROOT", str(MEDIA_ROOT / "git")))
 CODE_SERVER_IMAGE = os.environ.get(
-    "CODE_SERVER_IMAGE", "nimbus-code-server:4.96.4-py"
+    "CODE_SERVER_IMAGE", "causality-code-server:4.96.4-py"
 )
 CODE_SERVER_DOCKER_NETWORK = os.environ.get(
     "CODE_SERVER_DOCKER_NETWORK", "unifiedworkflow_default"
@@ -207,7 +207,7 @@ CODE_SERVER_IDLE_MINUTES = int(os.environ.get("CODE_SERVER_IDLE_MINUTES", "60"))
 CODE_SERVER_WORKSPACES_ROOT = Path(
     os.environ.get("CODE_SERVER_WORKSPACES_ROOT", str(MEDIA_ROOT / "workspaces"))
 )
-# Host paths for Docker bind mounts when Nimbus runs inside Compose
+# Host paths for Docker bind mounts when Causality runs inside Compose
 CODE_SERVER_WORKSPACES_HOST_PATH = os.environ.get(
     "CODE_SERVER_WORKSPACES_HOST_PATH", ""
 )
@@ -218,14 +218,14 @@ CODE_SERVER_PUBLIC_HOST = os.environ.get(
 NIMBUS_PUBLIC_PORT = int(os.environ.get("NIMBUS_PUBLIC_PORT", "8000"))
 # JupyterHub-style configurable-http-proxy (host routing)
 CHP_API_URL = os.environ.get("CHP_API_URL", "http://ide-proxy:8001")
-CHP_API_TOKEN = os.environ.get("CHP_API_TOKEN", "nimbus-chp-token")
+CHP_API_TOKEN = os.environ.get("CHP_API_TOKEN", "causality-chp-token")
 # "none" = no login (best for iframe); "password" uses CODE_SERVER_DEFAULT_PASSWORD
 CODE_SERVER_AUTH = os.environ.get("CODE_SERVER_AUTH", "none")
 CODE_SERVER_DEFAULT_PASSWORD = os.environ.get(
-    "CODE_SERVER_DEFAULT_PASSWORD", "nimbus"
+    "CODE_SERVER_DEFAULT_PASSWORD", "causality"
 )
 # Mountable UDF SDK (code-server + runtime PYTHONPATH)
-WARPDRIVE_TOKEN = os.environ.get("WARPDRIVE_TOKEN", "nimbus-warpdrive-dev")
+WARPDRIVE_TOKEN = os.environ.get("WARPDRIVE_TOKEN", "causality-warpdrive-dev")
 WARPDRIVE_ROOT = Path(
     os.environ.get("WARPDRIVE_ROOT", str(BASE_DIR / "warpdrive"))
 )

@@ -4,7 +4,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Nimbus{% endblock %}</title>
+  <title>{% block title %}Causality{% endblock %}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'ui/img/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'ui/img/favicon-16.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'ui/img/apple-touch-icon.png' %}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -21,9 +24,12 @@
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' {% if messages %}data-pulse-state="1"{% endif %} class="{% if user.is_authenticated %}has-sidebar{% endif %}">
   {% if user.is_authenticated %}
   <aside class="sidebar">
-    <a class="brand sidebar-brand" href="{% url 'ui:my_task_list' %}">
-      Nimbus
-      <span>Governance Engine</span>
+    <a class="sidebar-brand" href="{% url 'ui:my_task_list' %}">
+      <img class="brand-mark" src="{% static 'ui/img/causality-mark.png' %}" alt="" width="36" height="36">
+      <span class="brand-text">
+        <span class="brand-name">Causality</span>
+        <span class="brand-tag">Governance Engine</span>
+      </span>
     </a>
     <nav class="side-nav">
       <p class="nav-section">Work</p>

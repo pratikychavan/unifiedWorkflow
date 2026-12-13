@@ -24,6 +24,7 @@ from ui.schema_forms import (
     FIELD_TYPE_CHOICES,
     TRANSITION_MODE_CHOICES,
     condition_display,
+    flatten_state_input_mappings,
     flow_diagram_mermaid,
     parse_flow_draft_from_post,
     parse_template_fields_from_post,
@@ -235,6 +236,7 @@ def flow_create(request):
                 {**t, "condition_text": condition_display(t.get("conditions", True))}
                 for t in draft.get("transitions", [])
             ],
+            "state_input_rows": flatten_state_input_mappings(draft),
             "execution_modes": EXECUTION_MODE_CHOICES,
             "transition_modes": TRANSITION_MODE_CHOICES,
             "assign_roles": ALL_ROLES,
@@ -273,6 +275,8 @@ def flow_detail(request, flow_id):
             }
         )
     versions = flow.versions.all()[:20]
+    from ui.runs import flow_draft_udf_associations
+
     return render(
         request,
         "ui/config/flow_detail.html",
@@ -285,12 +289,14 @@ def flow_detail(request, flow_id):
                 {**t, "condition_text": condition_display(t.get("conditions", True))}
                 for t in draft.get("transitions", [])
             ],
+            "state_input_rows": flatten_state_input_mappings(draft),
             "execution_modes": EXECUTION_MODE_CHOICES,
             "transition_modes": TRANSITION_MODE_CHOICES,
             "assign_roles": ALL_ROLES,
             "existing_states_json": json.dumps(draft.get("states", [])),
             "existing_transitions_json": json.dumps(draft.get("transitions", [])),
             "udfs": UdfPackage.objects.all(),
+            "flow_udfs": flow_draft_udf_associations(draft or {}),
             "versions": versions,
             "nav": "flows",
             "can_manage": can_manage,

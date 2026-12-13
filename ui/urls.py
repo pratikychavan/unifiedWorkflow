@@ -36,6 +36,8 @@ from ui.views import (
     udf_ide_stop,
     udf_ide_publish,
     udf_ide_status,
+    udf_run_detail,
+    task_run_detail,
     data_registry_list,
     data_registry_create,
     data_registry_detail,
@@ -56,6 +58,11 @@ urlpatterns = [
     path("tasks/new/", task_create, name="task_create"),
     path("tasks/fields/", task_fields_partial, name="task_fields_partial"),
     path("tasks/<uuid:task_id>/", task_detail, name="task_detail"),
+    path(
+        "tasks/<uuid:task_id>/runs/<uuid:execution_id>/",
+        task_run_detail,
+        name="task_run_detail",
+    ),
     path(
         "tasks/<uuid:task_id>/binding-outputs/",
         task_binding_outputs,
@@ -91,6 +98,11 @@ urlpatterns = [
     path("udfs/", udf_list, name="udf_list"),
     path("udfs/new/", udf_create, name="udf_create"),
     path("udfs/<uuid:udf_id>/", udf_detail, name="udf_detail"),
+    path(
+        "udfs/<uuid:udf_id>/runs/<uuid:execution_id>/",
+        udf_run_detail,
+        name="udf_run_detail",
+    ),
     path("udfs/<uuid:udf_id>/delete/", udf_delete, name="udf_delete"),
     path("udfs/<uuid:udf_id>/ide/start/", udf_ide_start, name="udf_ide_start"),
     path("udfs/<uuid:udf_id>/ide/stop/", udf_ide_stop, name="udf_ide_stop"),

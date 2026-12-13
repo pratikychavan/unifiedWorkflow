@@ -1,0 +1,57 @@
+{% if registry_rows %}
+<div class="registry-provenance">
+  <div class="meta-label">Registry sources used by this UDF</div>
+  <table class="table compact">
+    <thead>
+      <tr>
+        <th>Registry</th>
+        <th>Key</th>
+        <th>Name</th>
+        <th>Fetched</th>
+        <th>Via</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in registry_rows %}
+      <tr>
+        <td><span class="state-chip">{{ row.registry }}</span></td>
+        <td class="mono">{{ row.key }}</td>
+        <td>{{ row.name|default:"—" }}</td>
+        <td>
+          {% if row.fetched %}
+          <span class="state-chip">yes</span>
+          {% else %}
+          <span class="state-chip" style="border-color:#e0b4b0;color:#8a2a22;background:#fceceb">no</span>
+          {% endif %}
+        </td>
+        <td class="mono meta-sub">{{ row.via|default:"—" }}</td>
+        <td>
+          {% if row.detail_url %}
+          <a class="btn secondary" href="{{ row.detail_url }}">Open</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% if row.metrics %}
+      <tr>
+        <td></td>
+        <td colspan="5" class="mono meta-sub">metrics {{ row.metrics }}</td>
+      </tr>
+      {% endif %}
+      {% if row.location %}
+      <tr>
+        <td></td>
+        <td colspan="5" class="mono meta-sub">location {{ row.location }}</td>
+      </tr>
+      {% endif %}
+      {% if row.error %}
+      <tr>
+        <td></td>
+        <td colspan="5" class="mono" style="color:var(--danger)">error {{ row.error }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}

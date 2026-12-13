@@ -29,7 +29,6 @@ def _docs_look_valid(inputs: dict) -> bool:
         return False
     if inputs.get("force_docs_valid"):
         return True
-    # Missing docs → fail; otherwise accept demo URIs / any non-empty path
     if not uri:
         return False
     return True
@@ -38,39 +37,77 @@ def _docs_look_valid(inputs: dict) -> bool:
 def run(inputs: dict) -> dict:
     model_name = inputs.get("model_name") or "unknown"
     model_version = inputs.get("model_version") or ""
-    dataset_key = inputs.get("dataset_key") or "validation_features"
-    asset = {}
+    dataset_key = (inputs.get("dataset_key") or "validation_features").strip()
+    fetched = False
+    fetch_error = ""
     try:
         asset = load_data_asset(dataset_key)
+        fetched = "error" not in asset and bool(asset.get("key") or asset.get("name"))
     except Exception as exc:  # noqa: BLE001
-        asset = {"key": dataset_key, "error": str(exc)}
+        fetch_error = str(exc)
+        asset = {"key": dataset_key, "error": fetch_error}
 
-    ok = _docs_look_valid(inputs)
-    loc = asset.get("location") or "(registry unavailable)"
+    ok = _docs_look_valid(inputs) and fetched
+    loc = asset.get("location") or "(missing)"
+    name = asset.get("name") or dataset_key
+    media = asset.get("media_type") or "—"
+    tags = ", ".join(asset.get("tags") or []) or "—"
+    schema_fields = asset.get("schema") or {}
+    field_n = len((schema_fields.get("fields") or [])) if isinstance(schema_fields, dict) else 0
+    banner = "LOADED FROM DATA REGISTRY" if fetched else "DATA REGISTRY FETCH FAILED"
     report = f"""
 <section style="font-family:IBM Plex Sans,system-ui,sans-serif;padding:1rem;
-  border:1px solid #c9d3df;background:#f8fbff;border-radius:8px">
-  <h2 style="margin:0 0 .5rem;color:#0f1c2e">Document validation</h2>
-  <p style="margin:0 0 .75rem;color:#5b6b7c">
+  border:1px solid #b0ecec;background:#f7fcfc;border-radius:8px">
+  <div style="display:inline-block;padding:.25rem .55rem;margin:0 0 .75rem;
+    background:#001534;color:#00e5e5;font-size:.7rem;font-weight:700;
+    letter-spacing:.08em;border-radius:4px">{banner}</div>
+  <h2 style="margin:0 0 .5rem;color:#001534">Document validation</h2>
+  <p style="margin:0 0 .75rem;color:#5a7390">
     Model <strong>{model_name}</strong> @ <code>{model_version}</code>
   </p>
-  <ul style="margin:0;padding-left:1.2rem;color:#0f1c2e">
+  <h3 style="margin:0 0 .35rem;font-size:.85rem;color:#001534">Data Registry asset</h3>
+  <table style="width:100%;border-collapse:collapse;font-size:.9rem;margin:0 0 .85rem">
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">API</td>
+        <td style="padding:.25rem .4rem"><code>warpdrive.load_data_asset("{dataset_key}")</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Key</td>
+        <td style="padding:.25rem .4rem"><code>{asset.get("key", dataset_key)}</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Name</td>
+        <td style="padding:.25rem .4rem">{name}</td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Location</td>
+        <td style="padding:.25rem .4rem"><code>{loc}</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Media / fields</td>
+        <td style="padding:.25rem .4rem">{media} · {field_n} schema fields · tags {tags}</td></tr>
+  </table>
+  <ul style="margin:0;padding-left:1.2rem;color:#001534">
     <li>Supporting docs URI: <code>{inputs.get("supporting_docs_uri") or "(none)"}</code></li>
-    <li>Dataset: <code>{asset.get("key", dataset_key)}</code> → <code>{loc}</code></li>
-    <li>Result: <strong>{"PASS" if ok else "FAIL"}</strong></li>
+    <li>Result: <strong>{"PASS" if ok else "FAIL"}</strong>
+      {"· registry fetch error: " + fetch_error if fetch_error else ""}</li>
   </ul>
 </section>
 """.strip()
 
+    data_ref = {
+        "registry": "data",
+        "key": asset.get("key", dataset_key),
+        "name": name,
+        "location": loc,
+        "media_type": media,
+        "tags": list(asset.get("tags") or []),
+        "fetched": fetched,
+        "via": "warpdrive.load_data_asset",
+        "error": fetch_error or None,
+    }
     return {
         "documents_valid": ok,
         "status": "ok" if ok else "failed",
         "model_name": model_name,
-        "dataset_key": asset.get("key", dataset_key),
+        "dataset_key": data_ref["key"],
+        "data_asset": data_ref,
+        "registry_sources": {"data_assets": [data_ref], "model_assets": []},
         "validation_report": {"media_type": "html", "html": report},
         "checks": {
             "docs_present": bool((inputs.get("supporting_docs_uri") or "").strip()),
-            "registry_ok": "error" not in asset,
+            "data_registry_ok": fetched,
         },
     }
 
@@ -94,7 +131,6 @@ def _score_for(inputs: dict, model: dict) -> float:
             return float(metrics["auc"])
         except (TypeError, ValueError):
             pass
-    # Deterministic demo score from version string
     version = str(inputs.get("model_version") or "1.0")
     bump = (sum(ord(c) for c in version) % 20) / 100.0
     return round(0.78 + bump, 3)
@@ -102,47 +138,91 @@ def _score_for(inputs: dict, model: dict) -> float:
 
 def run(inputs: dict) -> dict:
     model_name = inputs.get("model_name") or "unknown"
-    model_key = inputs.get("model_registry_key") or "risk_score_v1"
-    model = {}
+    model_key = (inputs.get("model_registry_key") or "risk_score_v1").strip()
+    fetched = False
+    fetch_error = ""
     try:
         model = load_model_asset(model_key)
+        fetched = "error" not in model and bool(model.get("key") or model.get("name"))
     except Exception as exc:  # noqa: BLE001
-        model = {"key": model_key, "error": str(exc), "metrics": {}}
+        fetch_error = str(exc)
+        model = {"key": model_key, "error": fetch_error, "metrics": {}}
 
     score = _score_for(inputs, model)
     tier = "high" if score >= 0.85 else ("medium" if score >= 0.7 else "low")
     prior = inputs.get("prior_status") or ""
+    metrics = model.get("metrics") or {}
+    metrics_html = ", ".join(f"{k}={v}" for k, v in metrics.items()) or "(none)"
+    score_source = (
+        "task override"
+        if inputs.get("score") is not None
+        else ("Model Registry metrics.auc" if "auc" in metrics else "demo fallback")
+    )
+    banner = "LOADED FROM MODEL REGISTRY" if fetched else "MODEL REGISTRY FETCH FAILED"
     report = f"""
 <section style="font-family:IBM Plex Sans,system-ui,sans-serif;padding:1rem;
-  border:1px solid #c9d3df;background:#f3f6f9;border-radius:8px">
-  <h2 style="margin:0 0 .5rem;color:#0f1c2e">Model assessment</h2>
-  <p style="margin:0 0 .75rem;color:#5b6b7c">
-    <strong>{model.get("name") or model_name}</strong>
-    · registry <code>{model.get("key", model_key)}</code>
-    · stage <code>{model.get("stage") or "n/a"}</code>
-  </p>
-  <div style="font-size:2rem;font-weight:700;color:#1a5fbf;margin:.25rem 0 .75rem">
+  border:1px solid #b0ecec;background:#f7fcfc;border-radius:8px">
+  <div style="display:inline-block;padding:.25rem .55rem;margin:0 0 .75rem;
+    background:#001534;color:#00e5e5;font-size:.7rem;font-weight:700;
+    letter-spacing:.08em;border-radius:4px">{banner}</div>
+  <h2 style="margin:0 0 .5rem;color:#001534">Model assessment</h2>
+  <h3 style="margin:0 0 .35rem;font-size:.85rem;color:#001534">Model Registry asset</h3>
+  <table style="width:100%;border-collapse:collapse;font-size:.9rem;margin:0 0 .85rem">
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">API</td>
+        <td style="padding:.25rem .4rem"><code>warpdrive.load_model_asset("{model_key}")</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Key</td>
+        <td style="padding:.25rem .4rem"><code>{model.get("key", model_key)}</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Name / stage</td>
+        <td style="padding:.25rem .4rem">{model.get("name") or model_name}
+          · <code>{model.get("stage") or "n/a"}</code>
+          · <code>{model.get("framework") or "n/a"}</code>
+          · v{model.get("version") or "n/a"}</td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Artifact</td>
+        <td style="padding:.25rem .4rem"><code>{model.get("artifact_uri") or "n/a"}</code></td></tr>
+    <tr><td style="padding:.25rem .4rem;color:#5a7390">Metrics</td>
+        <td style="padding:.25rem .4rem"><code>{metrics_html}</code></td></tr>
+  </table>
+  <div style="font-size:2rem;font-weight:700;color:#0a9e9e;margin:.25rem 0 .35rem">
     {score:.3f}
-    <span style="font-size:.9rem;color:#5b6b7c;font-weight:500">({tier} confidence)</span>
+    <span style="font-size:.9rem;color:#5a7390;font-weight:500">({tier})</span>
   </div>
-  <ul style="margin:0;padding-left:1.2rem;color:#0f1c2e">
-    <li>Prior doc status: <code>{prior or "n/a"}</code></li>
-    <li>Framework: <code>{model.get("framework") or "n/a"}</code></li>
-    <li>Artifact: <code>{model.get("artifact_uri") or "n/a"}</code></li>
-    <li>Thresholds: auto-review ≥ 0.70 · prefer ≥ 0.85</li>
-  </ul>
+  <p style="margin:0 0 .75rem;color:#5a7390;font-size:.85rem">
+    Score source: <strong>{score_source}</strong>
+    · prior doc status <code>{prior or "n/a"}</code>
+    {"· fetch error: " + fetch_error if fetch_error else ""}
+  </p>
+  <p style="margin:0;color:#5a7390;font-size:.85rem">
+    Thresholds: auto sign-off ≥ 0.70 · prefer ≥ 0.85
+  </p>
 </section>
 """.strip()
 
+    model_ref = {
+        "registry": "model",
+        "key": model.get("key", model_key),
+        "name": model.get("name") or model_name,
+        "version": model.get("version"),
+        "stage": model.get("stage"),
+        "framework": model.get("framework"),
+        "artifact_uri": model.get("artifact_uri"),
+        "metrics": metrics,
+        "fetched": fetched,
+        "via": "warpdrive.load_model_asset",
+        "score_source": score_source,
+        "error": fetch_error or None,
+    }
     return {
         "score": score,
-        "status": "ok",
+        "status": "ok" if fetched else "degraded",
         "tier": tier,
         "prior_status": prior,
         "model_name": model_name,
-        "model_registry_key": model.get("key", model_key),
+        "model_registry_key": model_ref["key"],
+        "model_asset": model_ref,
+        "registry_sources": {"data_assets": [], "model_assets": [model_ref]},
         "assessment_report": {"media_type": "html", "html": report},
-        "metrics": model.get("metrics") or {},
+        "metrics": metrics,
+        "checks": {"model_registry_ok": fetched},
     }
 
 
@@ -168,6 +248,101 @@ def run(inputs: dict) -> dict:
         "status": "ok",
         "model_name": model_name,
         "rework_notes": {"media_type": "html", "html": body},
+    }
+
+
+if __name__ == "__main__":
+    save_outputs(run(load_inputs()))
+'''
+
+FINAL_SIGNOFF_SRC = r'''from warpdrive import load_inputs, load_model_asset, save_outputs
+
+
+def run(inputs: dict) -> dict:
+    model_name = inputs.get("model_name") or "unknown"
+    model_key = (inputs.get("model_registry_key") or "").strip()
+    try:
+        score = float(inputs.get("score") if inputs.get("score") is not None else 0.0)
+    except (TypeError, ValueError):
+        score = 0.0
+    tier = (inputs.get("tier") or "").strip() or (
+        "high" if score >= 0.85 else ("medium" if score >= 0.7 else "low")
+    )
+    rework_ok = (inputs.get("rework_status") or "") == "ok"
+    model = {}
+    fetched = False
+    if model_key:
+        try:
+            model = load_model_asset(model_key)
+            fetched = "error" not in model and bool(model.get("key") or model.get("name"))
+        except Exception as exc:  # noqa: BLE001
+            model = {"key": model_key, "error": str(exc)}
+
+    if inputs.get("force_reject"):
+        approved = False
+    elif inputs.get("force_approve"):
+        approved = True
+    else:
+        approved = score >= 0.7 or rework_ok
+
+    reason = (
+        "forced reject" if inputs.get("force_reject")
+        else "forced approve" if inputs.get("force_approve")
+        else "score ≥ 0.70" if score >= 0.7
+        else "rework completed" if rework_ok
+        else "below threshold"
+    )
+    banner = (
+        "CROSS-CHECKED MODEL REGISTRY" if fetched
+        else ("NO MODEL KEY IN INPUTS" if not model_key else "MODEL REGISTRY LOOKUP FAILED")
+    )
+    report = f"""
+<section style="font-family:IBM Plex Sans,system-ui,sans-serif;padding:1rem;
+  border:1px solid #b0ecec;background:#eefaf4;border-radius:8px">
+  <div style="display:inline-block;padding:.25rem .55rem;margin:0 0 .75rem;
+    background:#001534;color:#00e5e5;font-size:.7rem;font-weight:700;
+    letter-spacing:.08em;border-radius:4px">{banner}</div>
+  <h2 style="margin:0 0 .5rem;color:#001534">Automated sign-off</h2>
+  <p style="margin:0 0 .5rem;color:#5a7390">
+    Task model <strong>{model_name}</strong>
+    · assessment score <code>{score:.3f}</code> · tier <code>{tier}</code>
+  </p>
+  <p style="margin:0 0 .75rem;color:#5a7390;font-size:.9rem">
+    Registry: <code>{model.get("key") or model_key or "—"}</code>
+    · <code>{model.get("name") or "—"}</code>
+    · stage <code>{model.get("stage") or "n/a"}</code>
+  </p>
+  <p style="margin:0;color:#001534;font-size:1.1rem;font-weight:600">
+    Decision: {"APPROVED" if approved else "REJECTED"}
+  </p>
+  <p style="margin:.5rem 0 0;color:#5a7390;font-size:.9rem">Policy: {reason}</p>
+</section>
+""".strip()
+
+    model_ref = None
+    if model_key:
+        model_ref = {
+            "registry": "model",
+            "key": model.get("key") or model_key,
+            "name": model.get("name"),
+            "stage": model.get("stage"),
+            "fetched": fetched,
+            "via": "warpdrive.load_model_asset",
+            "error": model.get("error"),
+        }
+    return {
+        "approved": approved,
+        "status": "ok" if approved else "rejected",
+        "score": score,
+        "tier": tier,
+        "model_name": model_name,
+        "model_registry_key": (model_ref or {}).get("key") or model_key or None,
+        "model_asset": model_ref,
+        "registry_sources": {
+            "data_assets": [],
+            "model_assets": [model_ref] if model_ref else [],
+        },
+        "signoff_report": {"media_type": "html", "html": report},
     }
 
 
@@ -213,10 +388,27 @@ def _ensure_user(username: str, password: str, *, groups, staff=False, superuser
 # Template + flows (state keys / thresholds kept test-compatible)
 # ---------------------------------------------------------------------------
 
+# Shared JSONLogic: assessment passed (score or post-rework).
+_ASSESSMENT_PASSED = {
+    "or": [
+        {">=": [{"var": "outputs.Assessment.score"}, 0.7]},
+        {"==": [{"var": "outputs.Rework.status"}, "ok"]},
+    ]
+}
+
 DEMO_TEMPLATE_DRAFT = {
     "fields": [
         {"name": "model_name", "type": "string", "required": True},
         {"name": "model_version", "type": "string", "required": True},
+        {
+            "name": "governance_path",
+            "type": "string",
+            "required": False,
+            "description": (
+                "How the workflow decides after assessment: "
+                "automatic (default) | manual | human_review"
+            ),
+        },
         {
             "name": "model_registry_key",
             "type": "string",
@@ -240,8 +432,8 @@ DEMO_TEMPLATE_DRAFT = {
         "domain": "model_validation",
         "showcase": True,
         "summary": (
-            "End-to-end model validation: auto document checks → assessment "
-            "→ human review / external events → approve, reject, or rework."
+            "Model validation with a task field (governance_path) that selects "
+            "automatic accept/reject, manual accept/reject, or human-review inbox."
         ),
     },
 }
@@ -250,20 +442,12 @@ DEMO_FLOW_DRAFT = {
     "initial_state": "Submitted",
     "metadata": {
         "showcase": True,
-        "caption": "Fully automated model validation with HITL + external events",
+        "caption": (
+            "Shared intake + assessment, then branch on task.data.governance_path: "
+            "automatic | manual | human_review"
+        ),
     },
-    "event_definitions": [
-        {
-            "event_type": "EXTERNAL_APPROVAL_RECEIVED",
-            "description": "Callback from an external approval system",
-            "payload_schema": {"required": ["approved"]},
-        },
-        {
-            "event_type": "MODEL_METRICS_UPDATED",
-            "description": "Upstream metrics refresh while in review",
-            "payload_schema": {"required": ["score"]},
-        },
-    ],
+    "event_definitions": [],
     "states": [
         {
             "key": "Submitted",
@@ -311,21 +495,53 @@ DEMO_FLOW_DRAFT = {
         },
         {
             "key": "Review",
-            "name": "Validator review",
-            "description": "Human review (or external approval event) before release",
+            "name": "Automated sign-off",
+            "description": (
+                "governance_path=automatic — final_signoff UDF accepts/rejects "
+                "(threshold ≥ 0.70)"
+            ),
+            "execution_mode": "AUTOMATIC",
+            "pipeline": "final_signoff",
+            "input_mapping": {
+                "model_name": "task.data.model_name",
+                "model_registry_key": "task.data.model_registry_key",
+                "score": "outputs.Assessment.score",
+                "tier": "outputs.Assessment.tier",
+                "rework_status": "outputs.Rework.status",
+            },
+            "output_contract": {
+                "required": ["approved", "status"],
+                "properties": {
+                    "approved": {"type": "boolean"},
+                    "status": {"type": "string"},
+                },
+            },
+            "failure_policy": {"create_governance_action": True},
+            "event_subscriptions": [],
+        },
+        {
+            "key": "ManualDecision",
+            "name": "Manual accept / reject",
+            "description": (
+                "governance_path=manual — operator clicks Approve or Reject "
+                "(no UDF, no inbox action)"
+            ),
             "execution_mode": "MANUAL",
             "pipeline": None,
             "assign_role": ROLE_VALIDATOR,
-            "event_subscriptions": [
-                {
-                    "event_type": "EXTERNAL_APPROVAL_RECEIVED",
-                    "action": "EVALUATE_TRANSITION",
-                },
-                {
-                    "event_type": "MODEL_METRICS_UPDATED",
-                    "action": "EVALUATE_TRANSITION",
-                },
-            ],
+            "event_subscriptions": [],
+        },
+        {
+            "key": "CommitteeReview",
+            "name": "Human review",
+            "description": (
+                "governance_path=human_review — opens a Governance Action in the "
+                "Actions inbox for formal accept/reject"
+            ),
+            "execution_mode": "MANUAL",
+            "pipeline": None,
+            "assign_role": ROLE_VALIDATOR,
+            "event_subscriptions": [],
         },
         {
             "key": "Approved",
@@ -348,6 +564,7 @@ DEMO_FLOW_DRAFT = {
                 "required": ["status"],
                 "properties": {"status": {"type": "string"}},
             },
+            "event_subscriptions": [],
         },
         {
             "key": "Rejected",
@@ -372,55 +589,106 @@ DEMO_FLOW_DRAFT = {
             "mode": "AUTOMATIC",
             "conditions": {"==": [{"var": "outputs.Submitted.documents_valid"}, False]},
         },
+        # --- After assessment: path switch on task.data.governance_path ---
         {
             "key": "Assessment->Review",
             "from_state": "Assessment",
             "to_state": "Review",
             "mode": "AUTOMATIC",
-            "conditions": {">=": [{"var": "outputs.Assessment.score"}, 0.7]},
-        },
-        {
-            "key": "Assessment->HITL",
-            "from_state": "Assessment",
-            "to_state": "Review",
-            "mode": "HUMAN_REVIEW",
-            "conditions": {"<": [{"var": "outputs.Assessment.score"}, 0.7]},
-            "review_configuration": {
-                "title": "Low assessment score — human gate",
-                "description": (
-                    "Score is below 0.70. Approve to continue to Review, "
-                    "or reject / request changes."
-                ),
+            "conditions": {
+                "and": [
+                    _ASSESSMENT_PASSED,
+                    # Default / automatic (anything other than manual|human_review)
+                    {"!=": [{"var": "task.data.governance_path"}, "manual"]},
+                    {"!=": [{"var": "task.data.governance_path"}, "human_review"]},
+                ]
             },
         },
+        {
+            "key": "Assessment->ManualDecision",
+            "from_state": "Assessment",
+            "to_state": "ManualDecision",
+            "mode": "AUTOMATIC",
+            "conditions": {
+                "and": [
+                    _ASSESSMENT_PASSED,
+                    {"==": [{"var": "task.data.governance_path"}, "manual"]},
+                ]
+            },
+        },
+        {
+            "key": "Assessment->CommitteeReview",
+            "from_state": "Assessment",
+            "to_state": "CommitteeReview",
+            "mode": "AUTOMATIC",
+            "conditions": {
+                "and": [
+                    _ASSESSMENT_PASSED,
+                    {"==": [{"var": "task.data.governance_path"}, "human_review"]},
+                ]
+            },
+        },
+        {
+            "key": "Assessment->Rework",
+            "from_state": "Assessment",
+            "to_state": "Rework",
+            "mode": "AUTOMATIC",
+            # Only the first low score — avoids Assessment⇄Rework loops.
+            "conditions": {
+                "and": [
+                    {"<": [{"var": "outputs.Assessment.score"}, 0.7]},
+                    {"!": [{"var": "outputs.Rework.status"}]},
+                ]
+            },
+        },
+        # --- Path A: automatic UDF accept/reject ---
         {
             "key": "Review->Approved",
             "from_state": "Review",
             "to_state": "Approved",
-            "mode": "HUMAN_REVIEW",
-            "conditions": True,
-            "review_configuration": {
-                "title": "Approve model validation",
-                "description": "Release the model, send to rework, or reject.",
-            },
-        },
-        {
-            "key": "Review->Approved-auto-event",
-            "from_state": "Review",
-            "to_state": "Approved",
             "mode": "AUTOMATIC",
-            "conditions": {"==": [{"var": "event.payload.approved"}, True]},
-        },
-        {
-            "key": "Review->Rework",
-            "from_state": "Review",
-            "to_state": "Rework",
-            "mode": "MANUAL_ONLY",
-            "conditions": True,
+            "conditions": {"==": [{"var": "outputs.Review.approved"}, True]},
         },
         {
             "key": "Review->Rejected",
             "from_state": "Review",
+            "to_state": "Rejected",
+            "mode": "AUTOMATIC",
+            "conditions": {"==": [{"var": "outputs.Review.approved"}, False]},
+        },
+        # --- Path B: manual transition buttons ---
+        {
+            "key": "ManualDecision->Approved",
+            "from_state": "ManualDecision",
+            "to_state": "Approved",
+            "mode": "MANUAL_ONLY",
+            "conditions": True,
+        },
+        {
+            "key": "ManualDecision->Rejected",
+            "from_state": "ManualDecision",
+            "to_state": "Rejected",
+            "mode": "MANUAL_ONLY",
+            "conditions": True,
+        },
+        # --- Path C: human review inbox (Governance Action) ---
+        {
+            "key": "CommitteeReview->Approved",
+            "from_state": "CommitteeReview",
+            "to_state": "Approved",
+            "mode": "HUMAN_REVIEW",
+            "conditions": True,
+            "review_configuration": {
+                "title": "Committee review — approve or reject release",
+                "description": (
+                    "Formal human review. Submit Approve→Approved or Reject→Rejected "
+                    "from the Actions inbox."
+                ),
+            },
+        },
+        {
+            "key": "CommitteeReview->Rejected",
+            "from_state": "CommitteeReview",
             "to_state": "Rejected",
             "mode": "MANUAL_ONLY",
             "conditions": True,
@@ -566,17 +834,21 @@ class Command(BaseCommand):
                 [
                     {"name": "documents_valid", "media_type": "boolean"},
                     {"name": "status", "media_type": "string"},
+                    {"name": "data_asset", "media_type": "json"},
+                    {"name": "registry_sources", "media_type": "json"},
                     {"name": "validation_report", "media_type": "html"},
                 ],
             ),
             (
                 "model_assessment",
                 "Model Assessment",
-                "Scores the model using registry metrics + task inputs (warpdrive).",
+                "Scores the model using Model Registry metrics + task inputs (warpdrive).",
                 MODEL_ASSESSMENT_SRC,
                 [
                     {"name": "score", "media_type": "number"},
                     {"name": "status", "media_type": "string"},
+                    {"name": "model_asset", "media_type": "json"},
+                    {"name": "registry_sources", "media_type": "json"},
                     {"name": "assessment_report", "media_type": "html"},
                 ],
             ),
@@ -588,6 +860,19 @@ class Command(BaseCommand):
                 [
                     {"name": "status", "media_type": "string"},
                     {"name": "rework_notes", "media_type": "html"},
+                ],
+            ),
+            (
+                "final_signoff",
+                "Final Sign-off",
+                "Automated release gate; re-reads Model Registry for the sign-off record.",
+                FINAL_SIGNOFF_SRC,
+                [
+                    {"name": "approved", "media_type": "boolean"},
+                    {"name": "status", "media_type": "string"},
+                    {"name": "model_asset", "media_type": "json"},
+                    {"name": "registry_sources", "media_type": "json"},
+                    {"name": "signoff_report", "media_type": "html"},
                 ],
             ),
         ]
@@ -616,8 +901,8 @@ class Command(BaseCommand):
             name="Model Validation Request",
             defaults={
                 "description": (
-                    "Showcase template: register a model for automated validation, "
-                    "assessment, and governed release."
+                    "Showcase template: set governance_path to automatic, manual, or "
+                    "human_review to demonstrate the three decision styles."
                 ),
                 "draft": DEMO_TEMPLATE_DRAFT,
                 "created_by": user,
@@ -627,8 +912,9 @@ class Command(BaseCommand):
             name="Standard Model Governance",
             defaults={
                 "description": (
-                    "Fully automated path: document checks → model score → "
-                    "validator HITL / external approval → approve, reject, or rework loop."
+                    "Shared document checks + assessment, then branches on "
+                    "governance_path: automatic (UDF sign-off), manual (Approve/Reject "
+                    "buttons), or human_review (Actions inbox)."
                 ),
                 "draft": DEMO_FLOW_DRAFT,
                 "created_by": validator_user,
@@ -657,7 +943,7 @@ class Command(BaseCommand):
                 "name": "Validation feature store",
                 "description": "Feature table used by document/model validation checks",
                 "media_type": "table",
-                "location": "s3://nimbus-demo/features/validation/",
+                "location": "s3://causality-demo/features/validation/",
                 "schema": {
                     "fields": [
                         {"name": "entity_id", "type": "string"},
@@ -675,7 +961,7 @@ class Command(BaseCommand):
                 "name": "Model card document pack",
                 "description": "Canonical supporting documents for validation intake",
                 "media_type": "file",
-                "location": "s3://nimbus-demo/docs/model-cards/",
+                "location": "s3://causality-demo/docs/model-cards/",
                 "schema": {},
                 "tags": ["demo", "docs", "showcase"],
                 "created_by": user,
@@ -689,7 +975,7 @@ class Command(BaseCommand):
                 "framework": "sklearn",
                 "version": "1.0.0",
                 "stage": "production",
-                "artifact_uri": "s3://nimbus-demo/models/risk_score/1.0.0/",
+                "artifact_uri": "s3://causality-demo/models/risk_score/1.0.0/",
                 "metrics": {"auc": 0.91, "ks": 0.42, "psi": 0.08},
                 "tags": ["demo", "risk", "showcase"],
                 "created_by": user,
@@ -703,7 +989,7 @@ class Command(BaseCommand):
                 "framework": "xgboost",
                 "version": "2.1.0",
                 "stage": "staging",
-                "artifact_uri": "s3://nimbus-demo/models/fraud_ranker/2.1.0/",
+                "artifact_uri": "s3://causality-demo/models/fraud_ranker/2.1.0/",
                 "metrics": {"auc": 0.86, "recall@1pct": 0.55},
                 "tags": ["demo", "fraud", "showcase"],
                 "created_by": user,
@@ -726,41 +1012,67 @@ class Command(BaseCommand):
         )
 
     def _seed_sample_task(self, *, tv, fv, developer, admin) -> str:
-        """Create one showcase task that exercises the automated path."""
+        """Create three showcase tasks — one per governance_path."""
+        from django.conf import settings
+
         from tasks.models import TaskInstance
         from tasks.services import create_task
 
-        existing = (
-            TaskInstance.objects.filter(title__startswith="Showcase:")
-            .order_by("-created_at")
-            .first()
-        )
-        if existing:
-            return existing.display_id or str(existing.id)
+        # Drop prior showcase tasks so reseed always exercises the new published flow.
+        TaskInstance.objects.filter(title__startswith="Showcase:").delete()
 
-        from django.conf import settings
-
-        data = {
+        base = {
             "model_name": "Risk Score Model",
             "model_version": "1.0.0",
             "model_registry_key": "risk_score_v1",
             "dataset_key": "validation_features",
             "risk_tier": "high",
             "business_unit": "Credit Risk",
-            "model_file_uri": "s3://nimbus-demo/models/risk_score/1.0.0/model.pkl",
-            "supporting_docs_uri": "s3://nimbus-demo/docs/model-cards/risk_score_v1.pdf",
+            "model_file_uri": "s3://causality-demo/models/risk_score/1.0.0/model.pkl",
+            "supporting_docs_uri": "s3://causality-demo/docs/model-cards/risk_score_v1.pdf",
             "requester": "developer",
+            "rework_notes": "Automated remediation pack applied for demo.",
         }
+        stub = None
         # Unit/async-off tests rely on stubs; in compose (queue on) real UDFs run.
         if not getattr(settings, "USE_RUNTIME_QUEUE", True):
-            data["_stub"] = {"documents_valid": True, "score": 0.91, "status": "ok"}
+            stub = {
+                "documents_valid": True,
+                "score": 0.91,
+                "status": "ok",
+                "approved": True,
+                "tier": "high",
+            }
 
-        task = create_task(
-            template_version=tv,
-            flow_version=fv,
-            data=data,
-            user=developer,
-            title="Showcase: Risk Score Model validation",
-            assignee=developer,
-        )
-        return task.display_id or str(task.id)
+        paths = [
+            (
+                "automatic",
+                "Showcase: automatic accept/reject",
+                developer,
+            ),
+            (
+                "manual",
+                "Showcase: manual accept/reject",
+                developer,
+            ),
+            (
+                "human_review",
+                "Showcase: human review inbox",
+                developer,
+            ),
+        ]
+        ids: list[str] = []
+        for path, title, assignee in paths:
+            data = {**base, "governance_path": path}
+            if stub is not None:
+                data["_stub"] = dict(stub)
+            task = create_task(
+                template_version=tv,
+                flow_version=fv,
+                data=data,
+                user=developer,
+                title=title,
+                assignee=assignee,
+            )
+            ids.append(task.display_id or str(task.id))
+        return ", ".join(ids)

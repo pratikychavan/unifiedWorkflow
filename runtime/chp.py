@@ -17,7 +17,7 @@ def _api_base() -> str:
 
 
 def _auth_header() -> dict[str, str]:
-    token = getattr(settings, "CHP_API_TOKEN", "nimbus-chp-token")
+    token = getattr(settings, "CHP_API_TOKEN", "causality-chp-token")
     return {"Authorization": f"token {token}", "Content-Type": "application/json"}
 
 

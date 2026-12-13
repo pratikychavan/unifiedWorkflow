@@ -53,7 +53,9 @@ def _ide_context(udf: UdfPackage, request=None) -> dict:
         from runtime.gitops import workspace_path
         import json as _json
 
-        out_file = workspace_path(tenant, udf.key) / ".nimbus" / "outputs.json"
+        out_file = workspace_path(tenant, udf.key) / ".causality" / "outputs.json"
+        if not out_file.is_file():
+            out_file = workspace_path(tenant, udf.key) / ".nimbus" / "outputs.json"
         if out_file.is_file():
             data = _json.loads(out_file.read_text(encoding="utf-8"))
             preview_outputs_json = _json.dumps(data, indent=2, default=str)
@@ -74,11 +76,17 @@ def _ide_context(udf: UdfPackage, request=None) -> dict:
 @require_perm(user_can_manage_automations)
 @require_GET
 def udf_list(request):
+    from ui.runs import run_counts_by_package_key
+
+    udfs = list(UdfPackage.objects.all())
+    counts = run_counts_by_package_key([u.key for u in udfs])
+    for u in udfs:
+        u.run_count = counts.get(u.key, 0)
     return render(
         request,
         "ui/udfs/list.html",
         {
-            "udfs": UdfPackage.objects.all(),
+            "udfs": udfs,
             "nav": "udfs",
             "can_manage": True,
         },
@@ -151,13 +159,47 @@ def udf_detail(request, udf_id):
             return redirect("ui:udf_detail", udf_id=udf.id)
         except Exception as exc:  # noqa: BLE001
             handle_domain_error(request, exc)
+    from ui.runs import runs_for_udf
+
     ctx = {
         "mode": "edit",
         "udf": udf,
         "nav": "udfs",
+        "udf_runs": runs_for_udf(udf, limit=40),
         **_ide_context(udf, request),
     }
     return render(request, "ui/udfs/form.html", ctx)
+
+
+@login_required
+@require_perm(user_can_manage_automations)
+@require_GET
+def udf_run_detail(request, udf_id, execution_id):
+    import json
+
+    from ui.runs import get_run_for_execution, registry_rows_from_outputs
+
+    udf = get_object_or_404(UdfPackage, pk=udf_id)
+    run = get_run_for_execution(execution_id)
+    if run is None or run.package_key != udf.key:
+        from django.http import Http404
+
+        raise Http404("Run not found for this UDF")
+    return render(
+        request,
+        "ui/runs/detail.html",
+        {
+            "run": run,
+            "udf": udf,
+            "back_url": f"/ui/udfs/{udf.id}/",
+            "run_inputs_json": json.dumps(run.inputs, indent=2, default=str),
+            "run_outputs_json": json.dumps(run.outputs, indent=2, default=str),
+            "registry_rows": registry_rows_from_outputs(run.outputs),
+            "package_source": udf.source_code or "",
+            "package_entrypoint": udf.entrypoint or "main.py",
+            "nav": "udfs",
+        },
+    )
 
 
 @login_required
@@ -177,7 +219,7 @@ def udf_delete(request, udf_id):
 
 
 def _ide_public_base(request) -> str:
-    """UI origin (host:port) so IDE URLs share the edge port with Nimbus."""
+    """UI origin (host:port) so IDE URLs share the edge port with Causality."""
     scheme = "https" if request.is_secure() else "http"
     return f"{scheme}://{request.get_host()}"
 
@@ -221,7 +263,7 @@ def udf_ide_stop(request, udf_id):
 def udf_ide_publish(request, udf_id):
     udf = get_object_or_404(UdfPackage, pk=udf_id)
     try:
-        sha = publish_workspace(udf, message="Publish from Nimbus IDE")
+        sha = publish_workspace(udf, message="Publish from Causality IDE")
         messages.success(request, f"Published to git ({sha[:12]})")
     except Exception as exc:  # noqa: BLE001
         handle_domain_error(request, exc)

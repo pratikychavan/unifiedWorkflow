@@ -1,41 +1,42 @@
 <div class="panel" style="border-top:none;padding-top:0;margin-top:0.5rem">
   <h2>Map UDF inputs</h2>
   <p class="empty">
-    Feed this UDF from task fields or prior state outputs
-    (<span class="mono">outputs.&lt;State&gt;.&lt;key&gt;</span>) — no need to copy them into task data.
+    Overlay sources for this task
+    (<span class="mono">task.data.*</span> or <span class="mono">outputs.&lt;State&gt;.&lt;key&gt;</span>).
+    Flow input mapping still runs first; these keys replace matching flow entries.
   </p>
   <table class="table editable-rows" id="input-rows">
     <thead><tr><th>UDF input name</th><th>Source</th><th></th></tr></thead>
     <tbody>
-      {% for row in input_rows %}
-      <tr class="row-item">
-        <td>
-          <input type="text" name="in_name" value="{{ row.name }}" placeholder="e.g. prior_score" required>
-        </td>
-        <td>
-          <select name="in_source">
-            <option value="">—</option>
-            {% for src in source_options %}
-            <option value="{{ src.path }}" {% if row.source == src.path %}selected{% endif %}>{{ src.label }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
-      </tr>
-      {% empty %}
-      <tr class="row-item">
-        <td><input type="text" name="in_name" value="" placeholder="e.g. prior_score"></td>
-        <td>
-          <select name="in_source">
-            <option value="">—</option>
-            {% for src in source_options %}
-            <option value="{{ src.path }}">{{ src.label }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
-      </tr>
-      {% endfor %}
+    {% for row in input_rows %}
+    <tr class="row-item">
+      <td>
+        <input type="text" name="in_name" value="{{ row.name }}" placeholder="e.g. prior_score">
+      </td>
+      <td>
+        <select name="in_source">
+          <option value="">—</option>
+          {% for src in source_options %}
+          <option value="{{ src.path }}" {% if row.source == src.path %}selected{% endif %}>{{ src.label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% empty %}
+    <tr class="row-item">
+      <td><input type="text" name="in_name" value="" placeholder="e.g. prior_score"></td>
+      <td>
+        <select name="in_source">
+          <option value="">—</option>
+          {% for src in source_options %}
+          <option value="{{ src.path }}">{{ src.label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% endfor %}
     </tbody>
   </table>
   <button type="button" class="btn secondary" onclick="addInputRow()">Add input</button>
@@ -50,35 +51,59 @@
   <table class="table editable-rows" id="map-rows">
     <thead><tr><th>UDF output</th><th>Task field</th><th></th></tr></thead>
     <tbody>
-      {% for row in map_rows %}
-      <tr class="row-item">
-        <td>
-          <select name="map_output">
-            <option value="">—</option>
-            {% for o in output_names %}
-            <option value="{{ o }}" {% if row.output == o %}selected{% endif %}>{{ o }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td>
-          <select name="map_field">
-            <option value="">—</option>
-            {% for f in field_names %}
-            <option value="{{ f }}" {% if row.field == f %}selected{% endif %}>{{ f }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
-      </tr>
-      {% endfor %}
+    {% for row in map_rows %}
+    <tr class="row-item">
+      <td>
+        <select name="map_output">
+          <option value="">—</option>
+          {% for o in output_names %}
+          <option value="{{ o }}" {% if row.output == o %}selected{% endif %}>{{ o }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td>
+        <select name="map_field">
+          <option value="">—</option>
+          {% for f in field_names %}
+          <option value="{{ f }}" {% if row.field == f %}selected{% endif %}>{{ f }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% empty %}
+    <tr class="row-item">
+      <td>
+        <select name="map_output">
+          <option value="">—</option>
+          {% for o in output_names %}
+          <option value="{{ o }}">{{ o }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td>
+        <select name="map_field">
+          <option value="">—</option>
+          {% for f in field_names %}
+          <option value="{{ f }}">{{ f }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% endfor %}
     </tbody>
   </table>
   <button type="button" class="btn secondary" onclick="addMapRow()">Add mapping</button>
 </div>
 
 <div class="panel">
-  <h2>Automatic status changes</h2>
-  <p class="empty">When a rule matches after UDF success, the task transitions. First unique match wins; multiple matches block.</p>
+  <h2>Task override rules</h2>
+  <p class="empty">
+    Optional. When a rule matches after UDF success, the task transitions and
+    <strong>bypasses flow transition conditions</strong>. Prefer flow conditions for the automated path;
+    use these only for per-task exceptions. First unique match wins; multiple matches block.
+  </p>
   <table class="table editable-rows" id="auto-rows">
     <thead>
       <tr>
@@ -90,35 +115,63 @@
       </tr>
     </thead>
     <tbody>
-      {% for row in auto_rows %}
-      <tr class="row-item">
-        <td>
-          <select name="auto_output">
-            <option value="">—</option>
-            {% for o in output_names %}
-            <option value="{{ o }}" {% if row.output_key == o %}selected{% endif %}>{{ o }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td>
-          <select name="auto_op">
-            {% for val,label in operators %}
-            <option value="{{ val }}" {% if row.operator == val %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><input type="text" name="auto_value" value="{{ row.value }}" placeholder="e.g. true / 0.7"></td>
-        <td>
-          <select name="auto_to_state">
-            <option value="">—</option>
-            {% for s in to_states %}
-            <option value="{{ s }}" {% if row.to_state == s %}selected{% endif %}>{{ s }}</option>
-            {% endfor %}
-          </select>
-        </td>
-        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
-      </tr>
-      {% endfor %}
+    {% for row in auto_rows %}
+    <tr class="row-item">
+      <td>
+        <select name="auto_output">
+          <option value="">—</option>
+          {% for o in output_names %}
+          <option value="{{ o }}" {% if row.output_key == o %}selected{% endif %}>{{ o }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td>
+        <select name="auto_op">
+          {% for val,label in operators %}
+          <option value="{{ val }}" {% if row.operator == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><input type="text" name="auto_value" value="{{ row.value }}" placeholder="e.g. true / 0.7"></td>
+      <td>
+        <select name="auto_to_state">
+          <option value="">—</option>
+          {% for s in to_states %}
+          <option value="{{ s }}" {% if row.to_state == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% empty %}
+    <tr class="row-item">
+      <td>
+        <select name="auto_output">
+          <option value="">—</option>
+          {% for o in output_names %}
+          <option value="{{ o }}">{{ o }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td>
+        <select name="auto_op">
+          {% for val,label in operators %}
+          <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><input type="text" name="auto_value" value="" placeholder="e.g. true / 0.7"></td>
+      <td>
+        <select name="auto_to_state">
+          <option value="">—</option>
+          {% for s in to_states %}
+          <option value="{{ s }}">{{ s }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+    </tr>
+    {% endfor %}
     </tbody>
   </table>
   <button type="button" class="btn secondary" onclick="addAutoRow()">Add rule</button>

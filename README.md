@@ -1,4 +1,4 @@
-# Nimbus Governance Engine (MVP)
+# Causality Governance Engine (MVP)
 
 Configurable, state-driven task governance on **Django + DRF + Postgres**, with a **Django + HTMX** operator UI.
 
@@ -27,16 +27,16 @@ Most browsers resolve `*.localhost` to `127.0.0.1` automatically.
 `seed_demo` (also run by Compose on boot) publishes:
 
 1. **Template** `Model Validation Request` — model metadata + registry keys + docs URI  
-2. **Flow** `Standard Model Governance` — auto document check → auto assessment → validator HITL / external approval → approve, reject, or rework loop  
+2. **Flow** `Standard Model Governance` — fully automatic: document check → assessment → sign-off UDFs → Approved (optional one-shot rework on low score)  
 3. **UDFs** `document_validation`, `model_assessment`, `rework_assessment` (warpdrive + HTML evidence)  
 4. **Registries** data + model assets used by those UDFs  
-5. **Sample task** `Showcase: Risk Score Model validation` (auto-runs into **Review**)
+5. **Sample task** `Showcase: Risk Score Model validation` (auto-runs through UDFs to **Approved**)
 
 Log in as `developer` / `developer` or `validator` / `validator` at http://demo.localhost:8000/
 
 ### UDF IDE (per-package code-server)
 
-On a UDF detail page: **Start IDE** spawns a per-UDF code-server and registers it with JupyterHub-style **configurable-http-proxy** (host routing). The edge proxy on `:8000` serves both Nimbus (`demo.localhost`) and IDEs (`ide-<tenant>-<pkg>.localhost`) so the iframe stays same-site. **Expand** opens a full-viewport modal. **Publish to git** commits into `media/git/`. Auth defaults to **none** (no password) for iframe use; set `CODE_SERVER_AUTH=password` and `CODE_SERVER_DEFAULT_PASSWORD` if you want a login.
+On a UDF detail page: **Start IDE** spawns a per-UDF code-server and registers it with JupyterHub-style **configurable-http-proxy** (host routing). The edge proxy on `:8000` serves both Causality (`demo.localhost`) and IDEs (`ide-<tenant>-<pkg>.localhost`) so the iframe stays same-site. **Expand** opens a full-viewport modal. **Publish to git** commits into `media/git/`. Auth defaults to **none** (no password) for iframe use; set `CODE_SERVER_AUTH=password` and `CODE_SERVER_DEFAULT_PASSWORD` if you want a login.
 
 Build the Python-enabled IDE image once (or after Dockerfile changes):
 
@@ -44,11 +44,11 @@ Build the Python-enabled IDE image once (or after Dockerfile changes):
 docker compose --profile build-ide build ide-base
 ```
 
-Then **Stop → Start IDE** on a UDF so new sessions use `nimbus-code-server:4.96.4-py` (Python 3 + Python extension).
+Then **Stop → Start IDE** on a UDF so new sessions use `causality-code-server:4.96.4-py` (Python 3 + Python extension).
 
 ### warpdrive (UDF SDK)
 
-The `warpdrive/` package is bind-mounted into each IDE at `/opt/nimbus/warpdrive` (`PYTHONPATH` set) and injected into runtime jobs. Use it to talk to Nimbus, load inputs/registry data, and `save_outputs`:
+The `warpdrive/` package is bind-mounted into each IDE at `/opt/causality/warpdrive` (`PYTHONPATH` set) and injected into runtime jobs. Use it to talk to Causality, load inputs/registry data, and `save_outputs`:
 
 ```python
 from warpdrive import load_inputs, save_outputs, client

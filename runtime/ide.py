@@ -56,7 +56,7 @@ def public_ide_url(hostname: str, *, public_base: str | None = None) -> str:
     """
     Browser URL for the IDE iframe.
 
-    Same public port as Nimbus (edge nginx), different Host → CHP → code-server.
+    Same public port as Causality (edge nginx), different Host → CHP → code-server.
     Example: http://ide-demo-pkg.localhost:8000/
     """
     base = (public_base or getattr(settings, "CODE_SERVER_PUBLIC_HOST", "") or "").strip()
@@ -83,31 +83,98 @@ def _remove_container(client, name: str) -> None:
         pass
 
 
-def _wait_backend_listening(client, backend_name: str, *, attempts: int = 60) -> None:
+def _container_running(client, name: str) -> bool:
+    try:
+        be = client.containers.get(name)
+        be.reload()
+        return be.status == "running"
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _http_ready_inside(client, backend_name: str) -> bool:
+    """True only when code-server accepts HTTP (not merely an open TCP port)."""
+    try:
+        be = client.containers.get(backend_name)
+        be.reload()
+        if be.status != "running":
+            return False
+        code, _ = be.exec_run(
+            [
+                "bash",
+                "-lc",
+                "curl -sf -o /dev/null -m 2 http://127.0.0.1:8080/ "
+                "|| wget -q -O /dev/null -T 2 http://127.0.0.1:8080/",
+            ]
+        )
+        return code == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _wait_backend_listening(client, backend_name: str, *, attempts: int = 90) -> None:
     for _ in range(attempts):
-        try:
-            be = client.containers.get(backend_name)
-            be.reload()
-            if be.status != "running":
-                time.sleep(0.5)
-                continue
-            code, _ = be.exec_run(
-                [
-                    "bash",
-                    "-lc",
-                    "timeout 1 bash -c 'echo > /dev/tcp/127.0.0.1/8080' 2>/dev/null",
-                ]
-            )
-            if code == 0:
+        if _http_ready_inside(client, backend_name):
+            # Brief settle so the first proxied request does not race bind().
+            time.sleep(0.4)
+            if _http_ready_inside(client, backend_name):
                 return
-            logs = be.logs(tail=30).decode("utf-8", errors="replace")
-            if "HTTP server listening" in logs:
-                time.sleep(0.3)
-                return
-        except Exception:  # noqa: BLE001
-            pass
         time.sleep(0.5)
     raise RuntimeError(f"code-server backend {backend_name} did not become ready")
+
+
+def _ensure_chp_route(hostname: str, backend_name: str) -> None:
+    chp.add_host_route(hostname, f"http://{backend_name}:8080")
+
+
+def _wait_for_running_session(
+    *,
+    tenant_slug: str,
+    package_key: str,
+    public_base: str | None,
+    hostname: str,
+    timeout_sec: float = 90.0,
+) -> IdeSession | None:
+    """Another request is already spawning; wait for RUNNING instead of double-start."""
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        session = (
+            IdeSession.objects.filter(
+                tenant_slug=tenant_slug,
+                package_key=package_key,
+                status=IdeSession.Status.RUNNING,
+            )
+            .order_by("-updated_at")
+            .first()
+        )
+        if session and session.public_url:
+            session.public_url = public_ide_url(hostname, public_base=public_base)
+            session.host_label = hostname
+            session.last_active_at = timezone.now()
+            session.save(
+                update_fields=["public_url", "host_label", "last_active_at", "updated_at"]
+            )
+            if session.container_name:
+                try:
+                    _ensure_chp_route(hostname, session.container_name)
+                except Exception:  # noqa: BLE001
+                    pass
+            return session
+        failed = (
+            IdeSession.objects.filter(
+                tenant_slug=tenant_slug,
+                package_key=package_key,
+                status=IdeSession.Status.ERROR,
+            )
+            .order_by("-updated_at")
+            .first()
+        )
+        if failed and failed.updated_at and failed.updated_at >= timezone.now() - timedelta(
+            seconds=timeout_sec
+        ):
+            raise RuntimeError(failed.error or "IDE start failed")
+        time.sleep(0.75)
+    return None
 
 
 def start_ide_session(
@@ -121,6 +188,9 @@ def start_ide_session(
 
     tenant_slug = tenant_slug or tenant_slug_or_default()
     hostname = ide_hostname(tenant_slug, package.key)
+    label = f"{_safe_dns_label(tenant_slug)}-{_safe_dns_label(package.key)}"
+    backend_name = f"causality-ide-{label}"
+    client = _docker_client()
 
     with tenant_atomic():
         existing = (
@@ -136,6 +206,9 @@ def start_ide_session(
             existing
             and existing.status == IdeSession.Status.RUNNING
             and existing.public_url
+            and existing.container_name
+            and _container_running(client, existing.container_name)
+            and _http_ready_inside(client, existing.container_name)
         ):
             existing.public_url = public_ide_url(hostname, public_base=public_base)
             existing.host_label = hostname
@@ -143,22 +216,48 @@ def start_ide_session(
             existing.save(
                 update_fields=["public_url", "host_label", "last_active_at", "updated_at"]
             )
+            try:
+                _ensure_chp_route(hostname, existing.container_name)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("CHP re-register failed for %s: %s", hostname, exc)
             return existing
 
-        max_sessions = int(getattr(settings, "CODE_SERVER_MAX_SESSIONS", 20))
-        if _active_count() >= max_sessions and not existing:
-            raise RuntimeError(f"IDE session limit reached ({max_sessions})")
+        # Another start is in flight — join it instead of killing its container.
+        if (
+            existing
+            and existing.status == IdeSession.Status.PENDING
+            and existing.updated_at
+            and existing.updated_at >= timezone.now() - timedelta(minutes=2)
+        ):
+            join_existing = True
+            session_id = existing.id
+        else:
+            join_existing = False
+            max_sessions = int(getattr(settings, "CODE_SERVER_MAX_SESSIONS", 20))
+            if _active_count() >= max_sessions and not existing:
+                raise RuntimeError(f"IDE session limit reached ({max_sessions})")
 
-        session = existing or IdeSession(
-            package=package,
-            package_key=package.key,
+            session = existing or IdeSession(
+                package=package,
+                package_key=package.key,
+                tenant_slug=tenant_slug,
+            )
+            session.status = IdeSession.Status.PENDING
+            session.error = ""
+            session.last_active_at = timezone.now()
+            session.save()
+            session_id = session.id
+
+    if join_existing:
+        waited = _wait_for_running_session(
             tenant_slug=tenant_slug,
+            package_key=package.key,
+            public_base=public_base,
+            hostname=hostname,
         )
-        session.status = IdeSession.Status.PENDING
-        session.error = ""
-        session.last_active_at = timezone.now()
-        session.save()
-        session_id = session.id
+        if waited:
+            return waited
+        # Stale pending — fall through and take over spawn.
 
     ensure_package_repo(package, tenant_slug=tenant_slug)
     ws = clone_or_update_workspace(package, tenant_slug=tenant_slug)
@@ -166,19 +265,19 @@ def start_ide_session(
 
     auth_mode = (getattr(settings, "CODE_SERVER_AUTH", "none") or "none").lower()
     password = (
-        getattr(settings, "CODE_SERVER_DEFAULT_PASSWORD", "nimbus")
+        getattr(settings, "CODE_SERVER_DEFAULT_PASSWORD", "causality")
         or secrets.token_urlsafe(8)
     )
-    label = f"{_safe_dns_label(tenant_slug)}-{_safe_dns_label(package.key)}"
-    backend_name = f"nimbus-ide-{label}"
     bind_src = host_workspace_bind(tenant_slug, package.key)
     network = getattr(settings, "CODE_SERVER_DOCKER_NETWORK", "unifiedworkflow_default")
     image = getattr(
-        settings, "CODE_SERVER_IMAGE", "nimbus-code-server:4.96.4-py"
+        settings, "CODE_SERVER_IMAGE", "causality-code-server:4.96.4-py"
     )
 
-    client = _docker_client()
     _remove_container(client, backend_name)
+    _remove_container(client, f"causality-ide-be-{label}")
+    # Legacy names from pre-rebrand
+    _remove_container(client, f"nimbus-ide-{label}")
     _remove_container(client, f"nimbus-ide-be-{label}")
 
     try:
@@ -189,8 +288,8 @@ def start_ide_session(
             "WARPDRIVE_PACKAGE_KEY": package.key,
             "WARPDRIVE_WORKSPACE": "/home/coder/project",
             "NIMBUS_API_URL": getattr(settings, "NIMBUS_API_URL", "http://web:8000"),
-            "WARPDRIVE_TOKEN": getattr(settings, "WARPDRIVE_TOKEN", "nimbus-warpdrive-dev"),
-            "PYTHONPATH": "/opt/nimbus/warpdrive",
+            "WARPDRIVE_TOKEN": getattr(settings, "WARPDRIVE_TOKEN", "causality-warpdrive-dev"),
+            "PYTHONPATH": "/opt/causality/warpdrive",
         }
         if auth_mode == "password":
             cs_env["PASSWORD"] = password
@@ -205,7 +304,7 @@ def start_ide_session(
             if candidate.is_dir():
                 wd_host = str(candidate)
         if wd_host:
-            volumes[wd_host] = {"bind": "/opt/nimbus/warpdrive", "mode": "ro"}
+            volumes[wd_host] = {"bind": "/opt/causality/warpdrive", "mode": "ro"}
 
         container = client.containers.run(
             image,
@@ -226,18 +325,16 @@ def start_ide_session(
                 "--disable-workspace-trust /home/coder/project",
             ],
             labels={
-                "nimbus.ide": "1",
-                "nimbus.tenant": tenant_slug,
-                "nimbus.package": package.key,
-                "nimbus.ide.host": hostname,
+                "causality.ide": "1",
+                "causality.tenant": tenant_slug,
+                "causality.package": package.key,
+                "causality.ide.host": hostname,
             },
             network=network,
             restart_policy={"Name": "unless-stopped"},
         )
         _wait_backend_listening(client, backend_name)
-
-        target = f"http://{backend_name}:8080"
-        chp.add_host_route(hostname, target)
+        _ensure_chp_route(hostname, backend_name)
         url = public_ide_url(hostname, public_base=public_base)
     except Exception as exc:  # noqa: BLE001
         try:
@@ -297,6 +394,8 @@ def stop_ide_session(session: IdeSession) -> IdeSession:
             f"{_safe_dns_label(session.tenant_slug)}-"
             f"{_safe_dns_label(session.package_key)}"
         )
+        _remove_container(client, f"causality-ide-{label}")
+        _remove_container(client, f"causality-ide-be-{label}")
         _remove_container(client, f"nimbus-ide-{label}")
         _remove_container(client, f"nimbus-ide-be-{label}")
         error = ""

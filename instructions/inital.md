@@ -1,4 +1,4 @@
-# Nimbus Governance Engine
+# Causality Governance Engine
 ## Functional Architecture Specification
 
 **Version:** 0.2  
@@ -9,11 +9,11 @@
 
 # 1. Overview
 
-The Nimbus Governance Engine is a configurable, state-driven task management and governance system.
+The Causality Governance Engine is a configurable, state-driven task management and governance system.
 
 It allows users to define reusable Task Templates, associate multiple Governance Flows with those templates, and create independent Task Instances governed by selected flows.
 
-The system integrates with Nimbus's existing pipeline execution engine, which executes User Defined Functions (UDFs) and produces actionable outputs.
+The system integrates with Causality's existing pipeline execution engine, which executes User Defined Functions (UDFs) and produces actionable outputs.
 
 The Governance Engine consumes these outputs, validates them, evaluates configured business conditions, and determines whether a task should:
 
@@ -101,7 +101,7 @@ Multiple independent Task Instances can use the same template-flow combination.
 
 ## 3.4 Pipeline
 
-A Pipeline represents an executable unit in the existing Nimbus execution engine.
+A Pipeline represents an executable unit in the existing Causality execution engine.
 
 It executes UDFs and produces actionable outputs.
 
@@ -263,7 +263,7 @@ The Governance Engine orchestrates the following lifecycle:
 1. A task enters a state.
 2. The configured execution mode determines whether a pipeline should execute.
 3. The Governance Engine initiates pipeline execution when appropriate.
-4. The existing Nimbus execution engine executes the pipeline.
+4. The existing Causality execution engine executes the pipeline.
 5. The pipeline generates actionable outputs.
 6. The Governance Engine receives execution results.
 7. Outputs are validated against the state's output contract and validation rules.
@@ -808,7 +808,7 @@ The following areas still require discussion before technical architecture and d
 
 # 21. Architectural Direction
 
-The Governance Engine acts as an orchestration and decision-making layer around Nimbus's existing execution infrastructure.
+The Governance Engine acts as an orchestration and decision-making layer around Causality's existing execution infrastructure.
 
 It is not another pipeline execution engine.
 

@@ -20,6 +20,9 @@
         </div>
         <a class="btn secondary" download="{{ value.filename }}"
            href="data:{{ value.mime_type }};base64,{{ value.content_base64 }}">Download placeholder</a>
+      {% elif key == "data_asset" or key == "model_asset" or key == "registry_sources" %}
+        {# Shown in Registry provenance panel; keep a compact JSON fallback here. #}
+        <pre class="mono output-scalar">{{ value }}</pre>
       {% else %}
         <pre class="mono output-scalar">{{ value }}</pre>
       {% endif %}

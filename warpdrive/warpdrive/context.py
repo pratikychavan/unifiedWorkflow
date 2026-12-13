@@ -22,29 +22,39 @@ class WarpdriveContext:
     extras: dict[str, Any] = field(default_factory=dict)
 
     @property
+    def causality_dir(self) -> Path:
+        """Workspace metadata dir (prefers `.causality`, falls back to legacy `.nimbus`)."""
+        preferred = self.workspace / ".causality"
+        legacy = self.workspace / ".nimbus"
+        if preferred.exists() or not legacy.exists():
+            return preferred
+        return legacy
+
+    # Back-compat alias
+    @property
     def nimbus_dir(self) -> Path:
-        return self.workspace / ".nimbus"
+        return self.causality_dir
 
     @property
     def inputs_path(self) -> Path:
         override = os.environ.get("WARPDRIVE_INPUTS_PATH", "").strip()
         if override:
             return Path(override)
-        return self.nimbus_dir / "inputs.json"
+        return self.causality_dir / "inputs.json"
 
     @property
     def outputs_path(self) -> Path:
         override = os.environ.get("WARPDRIVE_OUTPUTS_PATH", "").strip()
         if override:
             return Path(override)
-        return self.nimbus_dir / "outputs.json"
+        return self.causality_dir / "outputs.json"
 
     @property
     def artifacts_dir(self) -> Path:
         override = os.environ.get("WARPDRIVE_ARTIFACTS_DIR", "").strip()
         if override:
             return Path(override)
-        return self.nimbus_dir / "artifacts"
+        return self.causality_dir / "artifacts"
 
 
 def get_context() -> WarpdriveContext:
@@ -65,6 +75,7 @@ def get_context() -> WarpdriveContext:
         mode=mode,
         api_url=(
             os.environ.get("NIMBUS_API_URL")
+            or os.environ.get("CAUSALITY_API_URL")
             or os.environ.get("WARPDRIVE_API_URL")
             or "http://web:8000"
         ).rstrip("/"),
@@ -77,11 +88,16 @@ def get_context() -> WarpdriveContext:
     )
 
 
-def ensure_nimbus_dir(ctx: WarpdriveContext | None = None) -> Path:
+def ensure_causality_dir(ctx: WarpdriveContext | None = None) -> Path:
     ctx = ctx or get_context()
-    ctx.nimbus_dir.mkdir(parents=True, exist_ok=True)
-    ctx.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    return ctx.nimbus_dir
+    path = ctx.workspace / ".causality"
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "artifacts").mkdir(parents=True, exist_ok=True)
+    return path
+
+
+# Back-compat
+ensure_nimbus_dir = ensure_causality_dir
 
 
 def read_json_file(path: Path) -> Any:

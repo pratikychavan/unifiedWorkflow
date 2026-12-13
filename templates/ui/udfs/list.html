@@ -1,10 +1,10 @@
 {% extends "ui/base.html" %}
-{% block title %}UDF registry · Nimbus{% endblock %}
+{% block title %}UDF registry · Causality{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>UDF packages</h1>
-    <p>Executable packages attached to flow states and task bindings. Outputs are observed at runtime.</p>
+    <p>Executable packages attached to flow states and task bindings. Open a package to see run history.</p>
   </div>
   <div class="actions-row">
     <a class="btn" href="{% url 'ui:udf_create' %}">New UDF</a>
@@ -13,14 +13,14 @@
 
 {% if udfs %}
 <table class="table">
-  <thead><tr><th>Key</th><th>Name</th><th>Language</th><th>Outputs</th></tr></thead>
+  <thead><tr><th>Key</th><th>Name</th><th>Language</th><th>Runs</th></tr></thead>
   <tbody>
     {% for u in udfs %}
     <tr>
       <td class="mono"><a href="{% url 'ui:udf_detail' u.id %}">{{ u.key }}</a></td>
       <td>{{ u.name }}</td>
       <td class="mono">{{ u.language }}</td>
-      <td class="mono">{{ u.outputs|length }}</td>
+      <td class="mono">{{ u.run_count }}</td>
     </tr>
     {% endfor %}
   </tbody>

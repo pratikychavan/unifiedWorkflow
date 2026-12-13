@@ -1,9 +1,13 @@
 {% extends "ui/base.html" %}
-{% block title %}Sign in · Nimbus{% endblock %}
+{% load static %}
+{% block title %}Sign in · Causality{% endblock %}
 {% block content %}
 <div class="login-wrap">
   <div class="login-panel">
-    <div class="brand">Nimbus<span>Governance Engine</span></div>
+    <div class="login-brand">
+      <img class="login-logo" src="{% static 'ui/img/causality-logo.png' %}" alt="Causality" width="280" height="93">
+      <span class="brand-tag">Governance Engine</span>
+    </div>
     <p class="lede">Model governance workflows — templates, flows, and task handoffs across Admin, Developer, and Validator roles.</p>
     <form method="post" action="{% url 'ui:login' %}">
       {% csrf_token %}

@@ -1,11 +1,11 @@
 {% extends "ui/base.html" %}
-{% block title %}{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %} · Nimbus{% endblock %}
+{% block title %}{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %} · Causality{% endblock %}
 {% block workspace_class %}{% if mode == "edit" %}workspace-issue{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>{% if mode == "create" %}New UDF package{% else %}{{ udf.name }}{% endif %}</h1>
-    <p>{% if mode == "create" %}Create a package, then edit it in the IDE.{% else %}Git is the source of truth. Edit in the IDE, then Publish.{% endif %}</p>
+    <p>{% if mode == "create" %}Create a package, then edit it in the IDE.{% else %}View published source below; use the IDE only to edit, then Publish.{% endif %}</p>
   </div>
   <div class="actions-row">
     <a class="btn secondary" href="{% url 'ui:udf_list' %}">All UDFs</a>
@@ -43,7 +43,7 @@
 <div class="issue-layout udf-layout">
   <div class="issue-main">
     {% if ide_enabled %}
-    <section class="ide-panel ide-panel-main" id="ide-panel">
+    <section class="ide-panel ide-panel-main" id="ide-panel" data-collapse="off">
       <div class="ide-toolbar">
         <div class="ide-toolbar-left">
           <h2>IDE</h2>
@@ -91,9 +91,28 @@
     </div>
     {% endif %}
 
+    <div class="panel udf-source-panel">
+      <div class="udf-source-head">
+        <h2>Source</h2>
+        <span class="muted mono">{{ udf.entrypoint|default:"main.py" }}{% if git_head %} · {{ git_head|slice:":12" }}{% endif %}</span>
+      </div>
+      <p class="muted">Read-only view of the published entrypoint. Use the IDE only when you need to edit.</p>
+      {% if udf.source_code %}
+      <pre class="mono code-view" tabindex="0">{{ udf.source_code }}</pre>
+      {% else %}
+      <p class="empty">No source cached yet. Publish from the IDE or create with initial source.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel udf-runs-panel">
+      <h2>Run history</h2>
+      <p class="muted">Pipeline executions and runtime jobs for <span class="mono">{{ udf.key }}</span>.</p>
+      {% include "ui/partials/udf_runs.html" with runs=udf_runs run_detail_url_name="udf_run_detail" run_detail_parent=udf show_task=True empty_message="No runs for this UDF yet. Trigger a task that uses it." %}
+    </div>
+
     {% if ide_preview_outputs %}
     <div class="panel ide-preview-outputs">
-      <h2>Last warpdrive outputs</h2>
+      <h2>Last IDE preview outputs</h2>
       <pre class="mono">{{ ide_preview_outputs }}</pre>
     </div>
     {% endif %}

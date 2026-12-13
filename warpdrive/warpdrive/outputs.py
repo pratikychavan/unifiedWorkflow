@@ -6,14 +6,14 @@ import json
 import sys
 from typing import Any
 
-from warpdrive.context import ensure_nimbus_dir, get_context, write_json_file
+from warpdrive.context import ensure_causality_dir, get_context, write_json_file
 
 
 def save_outputs(outputs: dict[str, Any], *, also_stdout: bool | None = None) -> dict[str, Any]:
     """
     Save outputs for the platform.
 
-    - Always writes `.nimbus/outputs.json` (IDE preview + debugging).
+    - Always writes `.causality/outputs.json` (IDE preview + debugging).
     - In job mode (or when also_stdout=True), prints a single JSON object to stdout
       so the local runtime backend can capture it.
     - When a WARPDRIVE_TOKEN is set, also POSTs to `/api/warpdrive/outputs/`.
@@ -22,7 +22,7 @@ def save_outputs(outputs: dict[str, Any], *, also_stdout: bool | None = None) ->
         raise TypeError("outputs must be a dict")
 
     ctx = get_context()
-    ensure_nimbus_dir(ctx)
+    ensure_causality_dir(ctx)
     write_json_file(ctx.outputs_path, outputs)
 
     if also_stdout is None:

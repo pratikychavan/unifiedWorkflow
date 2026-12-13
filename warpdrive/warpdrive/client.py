@@ -1,4 +1,4 @@
-"""HTTP client for talking to the Nimbus web app from IDE / jobs."""
+"""HTTP client for talking to the Causality web app from IDE / jobs."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 from warpdrive.context import get_context
 
 
-class NimbusClient:
+class CausalityClient:
     def __init__(
         self,
         *,
@@ -31,9 +31,11 @@ class NimbusClient:
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         if self.tenant:
-            headers["X-Nimbus-Tenant"] = self.tenant
+            headers["X-Causality-Tenant"] = self.tenant
+            headers["X-Nimbus-Tenant"] = self.tenant  # legacy
         if self.package_key:
-            headers["X-Nimbus-Package"] = self.package_key
+            headers["X-Causality-Package"] = self.package_key
+            headers["X-Nimbus-Package"] = self.package_key  # legacy
         return headers
 
     def _request(
@@ -57,7 +59,9 @@ class NimbusClient:
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as exc:
             err = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Nimbus API {method} {path} → {exc.code}: {err}") from exc
+            raise RuntimeError(
+                f"Causality API {method} {path} → {exc.code}: {err}"
+            ) from exc
 
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/api/warpdrive/health/") or {}
@@ -110,9 +114,12 @@ class NimbusClient:
         return list(data.get("results") or data.get("items") or [])
 
 
-def from_env(**kwargs) -> NimbusClient:
-    return NimbusClient(**kwargs)
+# Back-compat alias
+NimbusClient = CausalityClient
 
 
-# Back-compat alias used in README / __init__
+def from_env(**kwargs) -> CausalityClient:
+    return CausalityClient(**kwargs)
+
+
 client = from_env

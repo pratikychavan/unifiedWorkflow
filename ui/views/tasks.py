@@ -30,7 +30,9 @@ from tasks.services import assign_task, create_task, manual_transition, patch_ta
 from ui.forms import TransitionForm
 from ui.helpers import handle_domain_error
 from ui.schema_forms import (
+    binding_has_override,
     build_task_field_form,
+    condition_summary,
     extract_task_data,
     flow_diagram_mermaid,
     template_fields,
@@ -276,23 +278,68 @@ def task_detail(request, task_id):
     else:
         field_form = build_task_field_form(field_defs, initial=task.data or {})
 
+    from ui.runs import (
+        flow_udf_associations,
+        registry_rows_from_outputs,
+        runs_for_task,
+        task_registry_bindings,
+    )
+
     outgoing = task.flow_version.outgoing_transitions(task.current_state_key)
-    manual_edges = list(outgoing)
-    executions = task.executions.all()[:20]
-    latest_execution = executions[0] if executions else None
+    auto_edges = [e for e in outgoing if (e.get("mode") or "") == "AUTOMATIC"]
+    human_edges = [
+        e
+        for e in outgoing
+        if (e.get("mode") or "") in {"HUMAN_REVIEW", "MANUAL_ONLY"}
+    ]
+    # Primary transition CTA only when a human must choose — not for pure AUTOMATIC paths.
+    if human_edges:
+        manual_edges = human_edges
+        show_manual_transition = not task.is_terminal
+    elif not auto_edges and outgoing:
+        manual_edges = list(outgoing)
+        show_manual_transition = not task.is_terminal
+    else:
+        manual_edges = []
+        show_manual_transition = False
+
+    auto_edge_summaries = [
+        {
+            "to_state": e.get("to_state"),
+            "mode": e.get("mode") or "AUTOMATIC",
+            "condition": condition_summary(e.get("conditions", True)),
+            "key": e.get("key") or "",
+        }
+        for e in auto_edges
+        if e.get("to_state")
+    ]
+
+    udf_runs = runs_for_task(task, limit=40)
+    latest_run = udf_runs[0] if udf_runs else None
+    latest_execution = latest_run.execution if latest_run else None
+    flow_udfs = flow_udf_associations(task)
     actions = task.governance_actions.filter(status="OPEN")
     diagram = flow_diagram_mermaid(
         task.flow_version.snapshot, current_state=task.current_state_key
     )
     binding = get_state_binding(task)
     state_cfg = task.flow_version.get_state(task.current_state_key) or {}
-    udf_key = binding.get("udf_key") or flow_state_udf_key(state_cfg)
+    flow_udf = flow_state_udf_key(state_cfg)
+    has_task_override = binding_has_override(binding)
+    udf_key = (binding.get("udf_key") or "").strip() or flow_udf
+    udf_source = "task override" if (binding.get("udf_key") or "").strip() else (
+        "flow" if flow_udf else "none"
+    )
+    execution_mode = state_cfg.get("execution_mode") or "MANUAL"
+    flow_input_mapping = dict(state_cfg.get("input_mapping") or {})
     output_names = declared_output_names(udf_key)
     field_names = [f.get("name") for f in field_defs if f.get("name")]
     to_states = sorted(
         {t.get("to_state") for t in outgoing if t.get("to_state")}
     )
     source_options = binding_source_options(task, field_names=field_names)
+
+    # Only task override rows are editable; flow mapping is shown read-only separately.
     input_rows = [
         {"name": k, "source": v}
         for k, v in (binding.get("input_mapping") or {}).items()
@@ -301,18 +348,10 @@ def task_detail(request, task_id):
         {"output": k, "field": v}
         for k, v in (binding.get("output_field_map") or {}).items()
     ]
-    if not map_rows and output_names:
-        map_rows = [{"output": output_names[0], "field": field_names[0] if field_names else ""}]
     auto_rows = list(binding.get("auto_transitions") or [])
-    if not auto_rows:
-        auto_rows = [
-            {
-                "output_key": output_names[0] if output_names else "",
-                "operator": "eq",
-                "value": "",
-                "to_state": to_states[0] if to_states else "",
-            }
-        ]
+    flow_input_rows = [
+        {"name": k, "source": v} for k, v in flow_input_mapping.items()
+    ]
 
     return render(
         request,
@@ -320,7 +359,20 @@ def task_detail(request, task_id):
         {
             "task": task,
             "manual_edges": manual_edges,
-            "executions": executions,
+            "show_manual_transition": show_manual_transition,
+            "auto_edge_summaries": auto_edge_summaries,
+            "execution_mode": execution_mode,
+            "udf_source": udf_source,
+            "has_task_override": has_task_override,
+            "flow_input_mapping": flow_input_mapping,
+            "flow_input_rows": flow_input_rows,
+            "task_registry_rows": task_registry_bindings(task),
+            "latest_registry_rows": registry_rows_from_outputs(
+                latest_run.outputs if latest_run else None
+            ),
+            "udf_runs": udf_runs,
+            "flow_udfs": flow_udfs,
+            "latest_run": latest_run,
             "latest_execution": latest_execution,
             "open_actions": actions,
             "field_form": field_form,
@@ -330,7 +382,7 @@ def task_detail(request, task_id):
             "udfs": UdfPackage.objects.all(),
             "binding": binding,
             "udf_key": udf_key,
-            "flow_udf": flow_state_udf_key(state_cfg),
+            "flow_udf": flow_udf,
             "output_names": output_names,
             "field_names": field_names,
             "source_options": source_options,
@@ -360,19 +412,6 @@ def task_binding_outputs(request, task_id):
     outgoing = task.flow_version.outgoing_transitions(task.current_state_key)
     to_states = sorted({t.get("to_state") for t in outgoing if t.get("to_state")})
     source_options = binding_source_options(task, field_names=field_names)
-    input_rows = [{"name": "", "source": ""}]
-    map_rows = [
-        {"output": o, "field": field_names[0] if field_names else ""}
-        for o in output_names[:3]
-    ] or [{"output": "", "field": ""}]
-    auto_rows = [
-        {
-            "output_key": output_names[0] if output_names else "",
-            "operator": "eq",
-            "value": "",
-            "to_state": to_states[0] if to_states else "",
-        }
-    ]
     return render(
         request,
         "ui/partials/task_binding_maps.html",
@@ -381,11 +420,12 @@ def task_binding_outputs(request, task_id):
             "output_names": output_names,
             "field_names": field_names,
             "source_options": source_options,
-            "input_rows": input_rows,
-            "map_rows": map_rows,
-            "auto_rows": auto_rows,
+            "input_rows": [],
+            "map_rows": [],
+            "auto_rows": [],
             "operators": OPERATORS,
             "to_states": to_states,
+            "customize_mode": True,
         },
     )
 
@@ -457,3 +497,36 @@ def task_history_partial(request, task_id):
         context["kind"] = kind
         context["rows"] = task.governance_history.all()[:50]
     return render(request, "ui/partials/history.html", context)
+
+
+@login_required
+@require_GET
+def task_run_detail(request, task_id, execution_id):
+    import json
+
+    from ui.runs import get_run_for_execution, registry_rows_from_outputs
+
+    task = get_object_or_404(TaskInstance, pk=task_id)
+    run = get_run_for_execution(execution_id)
+    if run is None or run.task is None or run.task.id != task.id:
+        from django.http import Http404
+
+        raise Http404("Run not found on this task")
+    udf = None
+    if run.package_key:
+        udf = UdfPackage.objects.filter(key=run.package_key).first()
+    return render(
+        request,
+        "ui/runs/detail.html",
+        {
+            "run": run,
+            "udf": udf,
+            "back_url": f"/ui/tasks/{task.id}/",
+            "run_inputs_json": json.dumps(run.inputs, indent=2, default=str),
+            "run_outputs_json": json.dumps(run.outputs, indent=2, default=str),
+            "registry_rows": registry_rows_from_outputs(run.outputs),
+            "package_source": (udf.source_code if udf else "") or "",
+            "package_entrypoint": (udf.entrypoint if udf else "") or "main.py",
+            "nav": "tasks",
+        },
+    )

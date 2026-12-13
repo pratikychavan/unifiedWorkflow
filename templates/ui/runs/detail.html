@@ -1,0 +1,105 @@
+{% extends "ui/base.html" %}
+{% block title %}UDF run · Causality{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>UDF run</h1>
+    <p class="mono">
+      {{ run.package_key|default:"—" }}
+      · {{ run.status }}
+      {% if run.state_key %}· state {{ run.state_key }}{% endif %}
+    </p>
+  </div>
+  <div class="actions-row">
+    {% if back_url %}<a class="btn secondary" href="{{ back_url }}">Back</a>{% endif %}
+    {% if run.task %}
+    <a class="btn secondary" href="{% url 'ui:task_detail' run.task.id %}">Task {{ run.task.display_id|default:run.task.id }}</a>
+    {% endif %}
+    {% if udf %}
+    <a class="btn secondary" href="{% url 'ui:udf_detail' udf.id %}">UDF {{ udf.key }}</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2 run-detail-grid">
+  <div class="panel">
+    <h2>Summary</h2>
+    <table class="details-table">
+      <tbody>
+        <tr><th>Package</th><td class="mono">{{ run.package_key|default:"—" }}</td></tr>
+        <tr><th>Status</th><td><span class="state-chip">{{ run.status }}</span></td></tr>
+        <tr><th>Trigger</th><td class="mono">{{ run.trigger_source }}</td></tr>
+        <tr><th>State</th><td class="mono">{{ run.state_key|default:"—" }}</td></tr>
+        <tr><th>Started</th><td class="mono">{{ run.started_at|date:"Y-m-d H:i:s"|default:"—" }}</td></tr>
+        <tr><th>Completed</th><td class="mono">{{ run.completed_at|date:"Y-m-d H:i:s"|default:"—" }}</td></tr>
+        {% if run.execution %}
+        <tr><th>Execution id</th><td class="mono">{{ run.execution.id }}</td></tr>
+        {% endif %}
+        {% if run.job %}
+        <tr><th>Runtime job</th><td class="mono">{{ run.job.id }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% if run.error %}
+    <h3>Error</h3>
+    <pre class="mono run-error">{{ run.error }}</pre>
+    {% endif %}
+    {% if run.validation_result %}
+    <h3>Validation</h3>
+    <pre class="mono">{{ run.validation_result }}</pre>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Inputs</h2>
+    {% if run.inputs %}
+    <pre class="mono run-json">{{ run_inputs_json }}</pre>
+    {% else %}
+    <p class="empty">No inputs recorded.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel" style="margin-top:1rem">
+  <h2>Executed source</h2>
+  {% if run.has_source_audit %}
+  <p class="muted">
+    Immutable snapshot of the entrypoint that ran for this job
+    <span class="mono">({{ run.source_entrypoint|default:"main.py" }}{% if run.source_git_sha %} · {{ run.source_git_sha|slice:":12" }}{% endif %})</span>.
+  </p>
+  <pre class="mono code-view" tabindex="0">{{ run.source_snapshot }}</pre>
+  {% elif package_source %}
+  <p class="muted">
+    No job snapshot was stored for this run (pre-audit or no runtime job).
+    Showing current package entrypoint
+    <span class="mono">({{ package_entrypoint|default:"main.py" }})</span> — may differ from what originally ran.
+  </p>
+  <pre class="mono code-view code-view-fallback" tabindex="0">{{ package_source }}</pre>
+  {% else %}
+  <p class="empty">No source available for this run.</p>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top:1rem">
+  <h2>Registry provenance</h2>
+  {% if registry_rows %}
+  <p class="muted">This run called the Data / Model registries via warpdrive (not task fields alone).</p>
+  {% include "ui/partials/registry_provenance.html" with registry_rows=registry_rows %}
+  {% else %}
+  <p class="empty">No registry asset fetches recorded in outputs.</p>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top:1rem">
+  <h2>Outputs</h2>
+  {% if run.outputs %}
+  {% include "ui/partials/rich_outputs.html" with outputs=run.outputs %}
+  <details class="run-raw">
+    <summary>Raw JSON</summary>
+    <pre class="mono run-json">{{ run_outputs_json }}</pre>
+  </details>
+  {% else %}
+  <p class="empty">No outputs recorded.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -20,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.codeserver
-    image: nimbus-code-server:4.96.4-py
+    image: causality-code-server:4.96.4-py
     profiles: ["build-ide"]
 
   # JupyterHub-style dynamic reverse proxy (host routing).
@@ -28,7 +28,7 @@ services:
   ide-proxy:
     image: jupyterhub/configurable-http-proxy:4.6.3
     environment:
-      CONFIGPROXY_AUTH_TOKEN: nimbus-chp-token
+      CONFIGPROXY_AUTH_TOKEN: causality-chp-token
     command:
       - configurable-http-proxy
       - --ip=0.0.0.0
@@ -83,17 +83,17 @@ services:
       WATCHDOG_USE_POLLING: "true"
       GITSERVER_ENABLED: "1"
       CODE_SERVER_ENABLED: "1"
-      CODE_SERVER_IMAGE: nimbus-code-server:4.96.4-py
+      CODE_SERVER_IMAGE: causality-code-server:4.96.4-py
       CODE_SERVER_DOCKER_NETWORK: unifiedworkflow_default
       CODE_SERVER_WORKSPACES_HOST_PATH: ${PWD}/media/workspaces
       GIT_REPOS_HOST_PATH: ${PWD}/media/git
       CODE_SERVER_PUBLIC_HOST: http://demo.localhost:8000
       NIMBUS_PUBLIC_PORT: "8000"
       CODE_SERVER_AUTH: none
-      CODE_SERVER_DEFAULT_PASSWORD: nimbus
+      CODE_SERVER_DEFAULT_PASSWORD: causality
       CHP_API_URL: http://ide-proxy:8001
-      CHP_API_TOKEN: nimbus-chp-token
-      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      CHP_API_TOKEN: causality-chp-token
+      WARPDRIVE_TOKEN: causality-warpdrive-dev
       WARPDRIVE_ROOT: /app/warpdrive
       WARPDRIVE_HOST_PATH: ${PWD}/warpdrive
       NIMBUS_API_URL: http://web:8000
@@ -153,7 +153,7 @@ services:
       POSTGRES_PORT: "5432"
       PYTHONDONTWRITEBYTECODE: "1"
       GITSERVER_ENABLED: "1"
-      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      WARPDRIVE_TOKEN: causality-warpdrive-dev
       WARPDRIVE_ROOT: /app/warpdrive
       NIMBUS_API_URL: http://web:8000
     depends_on:
@@ -185,8 +185,8 @@ services:
       CODE_SERVER_ENABLED: "1"
       CODE_SERVER_DOCKER_NETWORK: unifiedworkflow_default
       CHP_API_URL: http://ide-proxy:8001
-      CHP_API_TOKEN: nimbus-chp-token
-      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      CHP_API_TOKEN: causality-chp-token
+      WARPDRIVE_TOKEN: causality-warpdrive-dev
       WARPDRIVE_ROOT: /app/warpdrive
       WARPDRIVE_HOST_PATH: ${PWD}/warpdrive
       NIMBUS_API_URL: http://web:8000

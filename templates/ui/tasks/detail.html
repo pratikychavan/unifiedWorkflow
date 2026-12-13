@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% block title %}{{ task.display_id|default:"Task" }} · Nimbus{% endblock %}
+{% block title %}{{ task.display_id|default:"Task" }} · Causality{% endblock %}
 {% block workspace_class %}workspace-issue{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -84,11 +84,121 @@
   </aside>
 
   <div class="issue-main">
+    {% if not task.is_terminal %}
+    <div class="panel panel-priority automation-status" data-collapse="off">
+      <h2>Now · {{ task.current_state_key }}</h2>
+      <div class="automation-grid">
+        <div>
+          <div class="meta-label">Execution</div>
+          <span class="state-chip">{{ execution_mode }}</span>
+        </div>
+        <div>
+          <div class="meta-label">UDF</div>
+          {% if udf_key %}
+          <span class="mono">{{ udf_key }}</span>
+          <div class="mono meta-sub">from {{ udf_source }}</div>
+          {% else %}
+          <span class="muted">none attached</span>
+          {% endif %}
+        </div>
+        <div>
+          <div class="meta-label">Latest run</div>
+          {% if latest_run %}
+          <span class="state-chip">{{ latest_run.status }}</span>
+          <div class="mono meta-sub">{{ latest_run.package_key }}</div>
+          {% else %}
+          <span class="muted">not run yet</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if auto_edge_summaries %}
+      <div class="automation-next">
+        <div class="meta-label">Automatic next (flow conditions)</div>
+        <ul class="automation-edges">
+          {% for edge in auto_edge_summaries %}
+          <li>
+            <span class="mono">{{ edge.condition }}</span>
+            <span class="muted">→</span>
+            <strong class="mono">{{ edge.to_state }}</strong>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="muted meta-sub">Evaluated after a successful UDF run on this state — no manual Go required.</p>
+      </div>
+      {% elif execution_mode == "AUTOMATIC" and udf_key %}
+      <p class="muted">Automatic state — UDF runs on entry; outgoing edges use flow conditions or human review.</p>
+      {% endif %}
+
+      {% if task_registry_rows %}
+      <div class="automation-next">
+        <div class="meta-label">Registries bound on this task</div>
+        <table class="table compact">
+          <thead>
+            <tr><th>Registry</th><th>Task field</th><th>Key</th><th>Used by</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for row in task_registry_rows %}
+            <tr>
+              <td><span class="state-chip">{{ row.registry }}</span></td>
+              <td class="mono">{{ row.field }}</td>
+              <td class="mono">{{ row.key }}{% if row.name %} · {{ row.name }}{% endif %}</td>
+              <td class="meta-sub">{{ row.used_by }}</td>
+              <td>
+                {% if row.detail_url %}
+                <a class="btn secondary" href="{{ row.detail_url }}">Open</a>
+                {% elif not row.found %}
+                <span class="muted">missing</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      {% if execution_mode == "AUTOMATIC" and udf_key %}
+      <form method="post" action="{% url 'ui:task_pipeline' task.id %}" class="actions-row automation-actions">
+        {% csrf_token %}
+        <button class="btn secondary" name="action" value="trigger" type="submit">Re-run state UDF</button>
+        <button class="btn secondary" name="action" value="retry" type="submit">Retry</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if show_manual_transition and manual_edges %}
+    <div class="panel panel-priority" data-collapse="off">
+      <h2>Human transition</h2>
+      <p class="muted">A person must choose the next state from <span class="mono">{{ task.current_state_key }}</span>.</p>
+      <div class="transition-choices">
+        {% for edge in manual_edges %}
+        <form method="post" action="{% url 'ui:task_transition' task.id %}" class="transition-choice">
+          {% csrf_token %}
+          <input type="hidden" name="to_state" value="{{ edge.to_state }}">
+          <input type="hidden" name="expected_revision" value="{{ task.state_revision }}">
+          <button class="btn transition-go" type="submit">
+            <span class="transition-to mono">{{ edge.to_state }}</span>
+            <span class="transition-mode">{{ edge.mode }}</span>
+          </button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <div class="panel">
       <h2>Governance flow</h2>
       <div class="flow-diagram" data-mermaid="{{ diagram|escape }}">
         <pre class="mermaid">{{ diagram }}</pre>
       </div>
+    </div>
+
+    <div class="panel">
+      <h2>Flow UDFs &amp; run status</h2>
+      <p class="muted">Happy path is the flow attachment. “Task binding” means this task overrides that default.</p>
+      {% include "ui/partials/flow_udf_map.html" with flow_udfs=flow_udfs task=task draft_mode=False %}
     </div>
 
     <div class="panel">
@@ -103,40 +213,39 @@
       </form>
     </div>
 
-    <div class="panel">
-      <h2>Transitions</h2>
-      {% if manual_edges %}
-      <table class="table">
-        <thead><tr><th>Edge</th><th>Mode</th><th></th></tr></thead>
-        <tbody>
-          {% for edge in manual_edges %}
-          <tr>
-            <td class="mono">{{ edge.from_state }} → {{ edge.to_state }}</td>
-            <td class="mono">{{ edge.mode }}</td>
-            <td>
-              <form method="post" action="{% url 'ui:task_transition' task.id %}">
-                {% csrf_token %}
-                <input type="hidden" name="to_state" value="{{ edge.to_state }}">
-                <input type="hidden" name="expected_revision" value="{{ task.state_revision }}">
-                <button class="btn secondary" type="submit" {% if task.is_terminal %}disabled{% endif %}>Go</button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="empty">No outgoing transitions from this state.</p>
-      {% endif %}
-    </div>
-
-    <div class="panel">
-      <h2>UDF binding · {{ task.current_state_key }}</h2>
-      <p class="empty">
-        Attach a UDF for this state, map its outputs into task fields, and set automatic status changes.
-        {% if flow_udf %}<span class="mono">Flow default: {{ flow_udf }}</span>{% endif %}
+    <div class="panel binding-override"
+         data-collapse="{% if has_task_override %}off{% elif flow_udf %}closed{% else %}off{% endif %}">
+      <h2>Override for this task · {{ task.current_state_key }}</h2>
+      {% if not has_task_override and flow_udf %}
+      <p class="muted">
+        Using flow default <span class="mono">{{ flow_udf }}</span>.
+        Expand only to customize UDF, mappings, or task-only auto rules for this task.
       </p>
-      <form method="post" action="{% url 'ui:task_detail' task.id %}">
+      {% else %}
+      <p class="muted">
+        Optional per-task deviation from the flow.
+        {% if flow_udf %}<span class="mono">Flow default: {{ flow_udf }}</span>{% endif %}
+        Task auto-rules bypass flow transition conditions when they match.
+      </p>
+      {% endif %}
+      {% if flow_input_rows %}
+      <div class="flow-mapping-readonly">
+        <div class="meta-label">Flow input mapping{% if flow_udf %} · <span class="mono">{{ flow_udf }}</span>{% endif %}</div>
+        <table class="table compact">
+          <thead><tr><th>UDF</th><th>Input</th><th>Source</th></tr></thead>
+          <tbody>
+            {% for row in flow_input_rows %}
+            <tr>
+              <td class="mono">{{ flow_udf|default:"—" }}</td>
+              <td class="mono">{{ row.name }}</td>
+              <td class="mono">{{ row.source }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      <form method="post" action="{% url 'ui:task_detail' task.id %}" class="binding-override-form">
         {% csrf_token %}
         <input type="hidden" name="form" value="binding">
         <label>UDF</label>
@@ -145,52 +254,50 @@
           hx-target="#binding-maps"
           hx-trigger="change"
           hx-include="[name='udf_key']">
-          <option value="">— none —</option>
+          <option value="">— use flow default{% if flow_udf %} ({{ flow_udf }}){% endif %} —</option>
           {% for u in udfs %}
-          <option value="{{ u.key }}" {% if udf_key == u.key %}selected{% endif %}>
+          <option value="{{ u.key }}" {% if has_task_override and binding.udf_key == u.key %}selected{% endif %}>
             {{ u.name }} ({{ u.key }})
           </option>
           {% endfor %}
         </select>
         <div id="binding-maps">
-          {% include "ui/partials/task_binding_maps.html" %}
+          {% include "ui/partials/task_binding_maps.html" with customize_mode=has_task_override %}
         </div>
         <div class="form-actions">
-          <button class="btn" type="submit" {% if task.is_terminal %}disabled{% endif %}>Save binding</button>
+          <button class="btn" type="submit" {% if task.is_terminal %}disabled{% endif %}>Save override</button>
         </div>
       </form>
     </div>
 
     <div class="panel">
-      <h2>Run UDF</h2>
-      <form method="post" action="{% url 'ui:task_pipeline' task.id %}" class="actions-row">
+      <h2>UDF runs</h2>
+      {% if execution_mode == "AUTOMATIC" and udf_key %}
+      <p class="muted">Automatic states run on entry. Use re-run only to force another execution.</p>
+      {% else %}
+      <p class="muted">Start or retry the UDF for the current state.</p>
+      {% endif %}
+      <form method="post" action="{% url 'ui:task_pipeline' task.id %}" class="actions-row" style="margin-bottom:0.75rem">
         {% csrf_token %}
-        <button class="btn" name="action" value="trigger" type="submit">Trigger</button>
+        <button class="btn{% if execution_mode == 'AUTOMATIC' %} secondary{% endif %}" name="action" value="trigger" type="submit">
+          {% if execution_mode == "AUTOMATIC" %}Re-run{% else %}Trigger{% endif %}
+        </button>
         <button class="btn secondary" name="action" value="retry" type="submit">Retry</button>
       </form>
-      {% if executions %}
-      <table class="table" style="margin-top:0.75rem">
-        <thead><tr><th>State</th><th>Status</th><th>Source</th></tr></thead>
-        <tbody>
-          {% for ex in executions %}
-          <tr>
-            <td class="mono">{{ ex.state_key }}</td>
-            <td class="mono">{{ ex.status }}</td>
-            <td class="mono">{{ ex.trigger_source }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="empty">No executions yet.</p>
-      {% endif %}
+      {% include "ui/partials/udf_runs.html" with runs=udf_runs run_detail_url_name="task_run_detail" run_detail_parent=task show_task=False empty_message="No UDF runs on this task yet." %}
     </div>
 
-    {% if latest_execution and latest_execution.outputs %}
+    {% if latest_run and latest_run.outputs %}
     <div class="panel">
       <h2>Latest outputs</h2>
-      <p class="empty mono">{{ latest_execution.pipeline_ref }} · {{ latest_execution.status }}</p>
-      {% include "ui/partials/rich_outputs.html" with outputs=latest_execution.outputs %}
+      <p class="empty mono">
+        {{ latest_run.package_key }} · {{ latest_run.status }}
+        {% if latest_run.execution %}
+        · <a href="{% url 'ui:task_run_detail' task.id latest_run.execution.id %}">Open run</a>
+        {% endif %}
+      </p>
+      {% include "ui/partials/registry_provenance.html" with registry_rows=latest_registry_rows %}
+      {% include "ui/partials/rich_outputs.html" with outputs=latest_run.outputs %}
     </div>
     {% endif %}
 

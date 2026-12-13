@@ -1,0 +1,70 @@
+{% if flow_udfs %}
+<table class="table flow-udf-map">
+  <thead>
+    <tr>
+      <th>State</th>
+      <th>Mode</th>
+      <th>UDF</th>
+      {% if not draft_mode %}
+      <th>Source</th>
+      <th>Latest run</th>
+      <th>Runs</th>
+      <th></th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in flow_udfs %}
+    <tr class="{% if row.is_current %}is-current{% endif %}">
+      <td>
+        <strong>{{ row.state_name }}</strong>
+        <div class="mono meta-sub">{{ row.state_key }}{% if row.is_current %} · current{% endif %}</div>
+      </td>
+      <td><span class="state-chip">{{ row.execution_mode }}</span></td>
+      <td class="mono">
+        {% if draft_mode %}
+          {% if row.udf and row.udf_id %}
+          <a href="{% url 'ui:udf_detail' row.udf_id %}">{{ row.udf }}</a>
+          {% elif row.udf %}
+          {{ row.udf }}
+          {% else %}
+          <span class="muted">— none —</span>
+          {% endif %}
+        {% else %}
+          {% if row.effective_udf and row.udf_id %}
+          <a href="{% url 'ui:udf_detail' row.udf_id %}">{{ row.effective_udf }}</a>
+          {% elif row.effective_udf %}
+          {{ row.effective_udf }}
+          {% else %}
+          <span class="muted">— none —</span>
+          {% endif %}
+        {% endif %}
+      </td>
+      {% if not draft_mode %}
+      <td class="mono meta-sub">
+        {% if row.binding_udf %}task binding{% elif row.flow_udf %}flow{% else %}—{% endif %}
+      </td>
+      <td>
+        {% if row.latest_status %}
+        <span class="state-chip">{{ row.latest_status }}</span>
+        {% if row.latest_pipeline_ref and row.latest_pipeline_ref != row.effective_udf %}
+        <div class="mono meta-sub">ran as {{ row.latest_pipeline_ref }}</div>
+        {% endif %}
+        {% else %}
+        <span class="muted">not run</span>
+        {% endif %}
+      </td>
+      <td class="mono">{{ row.run_count }}</td>
+      <td>
+        {% if row.latest_execution_id and task %}
+        <a class="btn secondary" href="{% url 'ui:task_run_detail' task.id row.latest_execution_id %}">View</a>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No states defined on this flow.</p>
+{% endif %}

@@ -135,6 +135,24 @@ def parse_flow_draft_from_post(post) -> dict:
     except json.JSONDecodeError:
         existing_states = {}
 
+    # Per-state UDF input mapping rows (state, udf, input name, source path).
+    map_states = post.getlist("sim_state")
+    map_udfs = post.getlist("sim_udf")
+    map_names = post.getlist("sim_name")
+    map_sources = post.getlist("sim_source")
+    input_maps: dict[str, dict[str, str]] = {}
+    udf_from_maps: dict[str, str] = {}
+    for i, sk in enumerate(map_states):
+        sk = (sk or "").strip()
+        name = (map_names[i] if i < len(map_names) else "").strip()
+        source = (map_sources[i] if i < len(map_sources) else "").strip()
+        udf = (map_udfs[i] if i < len(map_udfs) else "").strip()
+        if not sk or not name or not source:
+            continue
+        input_maps.setdefault(sk, {})[name] = source
+        if udf:
+            udf_from_maps[sk] = udf
+
     states = []
     for i, key in enumerate(state_keys):
         key = (key or "").strip()
@@ -144,6 +162,9 @@ def parse_flow_draft_from_post(post) -> dict:
         pipeline = (state_pipelines[i] if i < len(state_pipelines) else "") or None
         if pipeline is not None:
             pipeline = pipeline.strip() or None
+        # Mapping-table UDF wins when set (keeps States table + mappings aligned).
+        if key in udf_from_maps:
+            pipeline = udf_from_maps[key]
         assign_role = (state_roles[i] if i < len(state_roles) else "") or ""
         assign_role = assign_role.strip() or None
         state = {
@@ -154,8 +175,9 @@ def parse_flow_draft_from_post(post) -> dict:
             or "MANUAL",
             "pipeline": pipeline,
             "assign_role": assign_role,
+            # Posted rows fully replace mapping for this save (empty = clear).
+            "input_mapping": dict(input_maps.get(key) or {}),
         }
-        state.setdefault("input_mapping", {})
         state.setdefault("output_contract", {})
         state.setdefault("event_subscriptions", [])
         state.setdefault("validation_rules", {})
@@ -237,6 +259,79 @@ def condition_display(conditions: Any) -> str:
         return json.dumps(conditions)
     except TypeError:
         return str(conditions)
+
+
+_JSONLOGIC_OPS = {
+    "==": "==",
+    "!=": "≠",
+    ">=": "≥",
+    "<=": "≤",
+    ">": ">",
+    "<": "<",
+}
+
+
+def _short_var(path: str) -> str:
+    path = path or ""
+    if path.startswith("outputs."):
+        return path[len("outputs.") :]
+    if path.startswith("task.data."):
+        return path[len("task.data.") :]
+    if path.startswith("event.payload."):
+        return f"event.{path[len('event.payload.') :]}"
+    return path
+
+
+def condition_summary(conditions: Any) -> str:
+    """Human-readable one-liner for common JSON Logic shapes."""
+    if conditions is True:
+        return "always"
+    if conditions is False:
+        return "never"
+    if isinstance(conditions, dict) and len(conditions) == 1:
+        op, args = next(iter(conditions.items()))
+        if op in _JSONLOGIC_OPS and isinstance(args, list) and len(args) == 2:
+            left, right = args
+            if isinstance(left, dict) and "var" in left:
+                left_s = _short_var(str(left.get("var") or ""))
+            else:
+                left_s = json.dumps(left) if not isinstance(left, str) else left
+            if isinstance(right, dict) and "var" in right:
+                right_s = _short_var(str(right.get("var") or ""))
+            elif isinstance(right, bool):
+                right_s = "true" if right else "false"
+            else:
+                right_s = json.dumps(right) if not isinstance(right, str) else right
+            return f"{left_s} {_JSONLOGIC_OPS[op]} {right_s}"
+    return condition_display(conditions)
+
+
+def flatten_state_input_mappings(draft: dict | None) -> list[dict]:
+    rows: list[dict] = []
+    for state in (draft or {}).get("states") or []:
+        key = state.get("key") or ""
+        udf = (state.get("udf") or state.get("pipeline") or "").strip()
+        mapping = state.get("input_mapping") or {}
+        for name, source in mapping.items():
+            rows.append(
+                {
+                    "state_key": key,
+                    "udf": udf,
+                    "name": name,
+                    "source": source,
+                }
+            )
+    return rows
+
+
+def binding_has_override(binding: dict | None) -> bool:
+    binding = binding or {}
+    return bool(
+        (binding.get("udf_key") or binding.get("pipeline_key") or "").strip()
+        or binding.get("input_mapping")
+        or binding.get("output_field_map")
+        or binding.get("auto_transitions")
+    )
 
 
 def flow_diagram_mermaid(snapshot_or_draft: dict | None, current_state: str | None = None) -> str:

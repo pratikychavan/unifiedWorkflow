@@ -1,0 +1,53 @@
+{% comment %}
+Expects:
+  runs — list of UdfRunView
+  run_detail_url_name — optional named URL (task_run_detail | udf_run_detail)
+  run_detail_parent — task or udf object for URL kwargs
+  empty_message — optional
+{% endcomment %}
+{% if runs %}
+<div class="udf-runs">
+  <table class="table udf-runs-table">
+    <thead>
+      <tr>
+        <th>When</th>
+        <th>UDF</th>
+        <th>State</th>
+        <th>Status</th>
+        <th>Trigger</th>
+        {% if show_task %}<th>Task</th>{% endif %}
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td class="mono">{{ run.created_at|date:"Y-m-d H:i:s" }}</td>
+        <td class="mono">{{ run.package_key|default:"—" }}</td>
+        <td class="mono">{{ run.state_key|default:"—" }}</td>
+        <td><span class="state-chip">{{ run.status }}</span></td>
+        <td class="mono">{{ run.trigger_source }}</td>
+        {% if show_task %}
+        <td>
+          {% if run.task %}
+          <a href="{% url 'ui:task_detail' run.task.id %}">{{ run.task.display_id|default:run.task.id }}</a>
+          {% else %}—{% endif %}
+        </td>
+        {% endif %}
+        <td>
+          {% if run_detail_url_name == "task_run_detail" and run.execution %}
+          <a class="btn secondary" href="{% url 'ui:task_run_detail' run_detail_parent.id run.execution.id %}">View</a>
+          {% elif run_detail_url_name == "udf_run_detail" and run.execution %}
+          <a class="btn secondary" href="{% url 'ui:udf_run_detail' run_detail_parent.id run.execution.id %}">View</a>
+          {% elif run.execution %}
+          <span class="mono muted">{{ run.execution.id|truncatechars:8 }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">{{ empty_message|default:"No UDF runs yet." }}</p>
+{% endif %}

@@ -10,8 +10,6 @@ from events.models import EventReceipt
 from events.services import ingest_event
 from executions.models import PipelineExecution
 from executions.services import retry_execution
-from hitl.models import GovernanceAction
-from hitl.services import submit_decision
 from tasks.models import TaskInstance
 from tasks.services import create_task
 from tasks.transitions import commit_transition
@@ -39,65 +37,139 @@ class MVPAcceptanceTests(TestCase):
         self.tv = publish_template(self.template, user=self.admin)
         self.fv = publish_flow(self.flow, user=self.admin)
 
-    def test_happy_path_auto_to_review_then_hitl_approve(self):
+    def test_happy_path_fully_automatic_to_approved(self):
         task = create_task(
             template_version=self.tv,
             flow_version=self.fv,
             data={
                 "model_name": "risk-model",
                 "model_version": "1.0",
-                "_stub": {"documents_valid": True, "score": 0.95},
+                "governance_path": "automatic",
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.95,
+                    "status": "ok",
+                    "approved": True,
+                    "tier": "high",
+                },
             },
             user=self.admin,
         )
         task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Review")
-        self.assertGreaterEqual(task.state_revision, 3)
-        self.assertTrue(
-            PipelineExecution.objects.filter(
-                task=task, state_key="Submitted", status=PipelineExecution.Status.COMPLETED
-            ).exists()
+        self.assertEqual(task.current_state_key, "Approved")
+        self.assertTrue(task.is_terminal)
+        self.assertGreaterEqual(task.state_revision, 4)
+        for state in ("Submitted", "Assessment", "Review"):
+            self.assertTrue(
+                PipelineExecution.objects.filter(
+                    task=task,
+                    state_key=state,
+                    status=PipelineExecution.Status.COMPLETED,
+                ).exists(),
+                msg=f"expected completed execution for {state}",
+            )
+
+    def test_manual_path_stops_for_accept_or_reject(self):
+        from tasks.services import manual_transition
+
+        task = create_task(
+            template_version=self.tv,
+            flow_version=self.fv,
+            data={
+                "model_name": "risk-model",
+                "model_version": "1.0",
+                "governance_path": "manual",
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.95,
+                    "status": "ok",
+                    "approved": True,
+                    "tier": "high",
+                },
+            },
+            user=self.admin,
         )
-        self.assertTrue(
-            PipelineExecution.objects.filter(
-                task=task, state_key="Assessment", status=PipelineExecution.Status.COMPLETED
-            ).exists()
+        task.refresh_from_db()
+        self.assertEqual(task.current_state_key, "ManualDecision")
+        self.assertFalse(task.is_terminal)
+
+        manual_transition(
+            task,
+            to_state="Approved",
+            expected_revision=task.state_revision,
+            user=self.admin,
         )
+        task.refresh_from_db()
+        self.assertEqual(task.current_state_key, "Approved")
+
+    def test_human_review_path_creates_governance_action(self):
+        from hitl.models import GovernanceAction
+        from hitl.services import submit_decision
+
+        task = create_task(
+            template_version=self.tv,
+            flow_version=self.fv,
+            data={
+                "model_name": "risk-model",
+                "model_version": "1.0",
+                "governance_path": "human_review",
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.95,
+                    "status": "ok",
+                    "approved": True,
+                    "tier": "high",
+                },
+            },
+            user=self.admin,
+        )
+        task.refresh_from_db()
+        self.assertEqual(task.current_state_key, "CommitteeReview")
         action = GovernanceAction.objects.filter(
-            task=task, state_key="Review", status=GovernanceAction.Status.OPEN
+            task=task, status=GovernanceAction.Status.OPEN
         ).first()
         self.assertIsNotNone(action)
+        self.assertEqual(action.transition_key, "CommitteeReview->Approved")
 
-        result = submit_decision(
+        submit_decision(
             action,
             decision={"type": "approve", "to_state": "Approved"},
             expected_action_revision=action.action_revision,
             expected_task_revision=task.state_revision,
             user=self.user,
-            comments="LGTM",
+            comments="Looks good",
         )
-        self.assertEqual(result["outcome"], "TRANSITIONED")
         task.refresh_from_db()
         self.assertEqual(task.current_state_key, "Approved")
-        self.assertTrue(task.is_terminal)
 
-    def test_low_score_creates_hitl_in_assessment(self):
+    def test_low_score_rework_then_auto_approve(self):
         task = create_task(
             template_version=self.tv,
             flow_version=self.fv,
             data={
                 "model_name": "risk-model",
                 "model_version": "1.0",
-                "_stub": {"documents_valid": True, "score": 0.4},
+                "rework_notes": "Fix feature drift",
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.4,
+                    "status": "ok",
+                    "approved": True,
+                    "tier": "low",
+                },
             },
             user=self.admin,
         )
         task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Assessment")
-        action = GovernanceAction.objects.filter(
-            task=task, state_key="Assessment", status=GovernanceAction.Status.OPEN
-        ).first()
-        self.assertIsNotNone(action)
+        # Low score → Rework → Assessment → Review (rework_ok) → Approved
+        self.assertEqual(task.current_state_key, "Approved")
+        self.assertTrue(
+            PipelineExecution.objects.filter(
+                task=task,
+                state_key="Rework",
+                status=PipelineExecution.Status.COMPLETED,
+            ).exists()
+        )
 
     def test_pipeline_failure_stays_in_state_and_retry_creates_new_record(self):
         task = create_task(
@@ -118,13 +190,18 @@ class MVPAcceptanceTests(TestCase):
         self.assertEqual(failed.count(), 1)
 
         before = PipelineExecution.objects.filter(task=task).count()
-        task.data["_stub"] = {"documents_valid": True, "score": 0.9}
+        task.data["_stub"] = {
+            "documents_valid": True,
+            "score": 0.9,
+            "status": "ok",
+            "approved": True,
+        }
         task.save(update_fields=["data"])
         retry = retry_execution(task, actor=self.admin)
         self.assertEqual(retry.trigger_source, PipelineExecution.TriggerSource.RETRY)
         self.assertGreater(PipelineExecution.objects.filter(task=task).count(), before)
         task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Review")
+        self.assertEqual(task.current_state_key, "Approved")
 
     def test_occ_stale_transition_rejected(self):
         task = create_task(
@@ -133,53 +210,75 @@ class MVPAcceptanceTests(TestCase):
             data={
                 "model_name": "risk-model",
                 "model_version": "1.0",
-                "_stub": {"documents_valid": True, "score": 0.95},
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.95,
+                    "status": "ok",
+                    "approved": True,
+                },
             },
             user=self.admin,
         )
         task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Review")
+        self.assertEqual(task.current_state_key, "Approved")
 
-        # Two in-memory views of Review @ same revision (competing ops)
-        op_a = TaskInstance.objects.get(pk=task.pk)
-        op_b = TaskInstance.objects.get(pk=task.pk)
+        # Competing transitions from Approved are invalid; use a mid-path OCC check
+        # by recreating a task stopped before terminal via failed stub, then manual.
+        mid = create_task(
+            template_version=self.tv,
+            flow_version=self.fv,
+            data={
+                "model_name": "risk-model",
+                "model_version": "1.0",
+                "_stub": {"fail": True, "error": "pause"},
+            },
+            user=self.admin,
+        )
+        mid.refresh_from_db()
+        self.assertEqual(mid.current_state_key, "Submitted")
+        op_a = TaskInstance.objects.get(pk=mid.pk)
+        op_b = TaskInstance.objects.get(pk=mid.pk)
         stale_revision = op_a.state_revision
 
         commit_transition(
             op_a,
-            to_state="Approved",
+            to_state="Rejected",
             expected_revision=stale_revision,
             origin="event",
             actor=self.admin,
             trigger_state_entry=False,
         )
 
-        # op_b still believes it is in Review; OCC must reject
         with self.assertRaises(StaleRevisionError):
             commit_transition(
                 op_b,
-                to_state="Rejected",
+                to_state="Assessment",
                 expected_revision=stale_revision,
                 origin="hitl",
                 actor=self.user,
                 trigger_state_entry=False,
             )
-        task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Approved")
+        mid.refresh_from_db()
+        self.assertEqual(mid.current_state_key, "Rejected")
 
-    def test_event_idempotency_and_applicability(self):
+    def test_event_inapplicable_on_terminal_auto_path(self):
         task = create_task(
             template_version=self.tv,
             flow_version=self.fv,
             data={
                 "model_name": "risk-model",
                 "model_version": "1.0",
-                "_stub": {"documents_valid": True, "score": 0.95},
+                "_stub": {
+                    "documents_valid": True,
+                    "score": 0.95,
+                    "status": "ok",
+                    "approved": True,
+                },
             },
             user=self.admin,
         )
         task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Review")
+        self.assertEqual(task.current_state_key, "Approved")
 
         r1 = ingest_event(
             idempotency_key="evt-1",
@@ -187,9 +286,13 @@ class MVPAcceptanceTests(TestCase):
             task_id=task.id,
             payload={"approved": True},
         )
-        self.assertEqual(r1.status, EventReceipt.Status.PROCESSED)
-        task.refresh_from_db()
-        self.assertEqual(task.current_state_key, "Approved")
+        self.assertIn(
+            r1.status,
+            {
+                EventReceipt.Status.INAPPLICABLE,
+                EventReceipt.Status.REJECTED,
+            },
+        )
 
         r2 = ingest_event(
             idempotency_key="evt-1",
@@ -198,15 +301,6 @@ class MVPAcceptanceTests(TestCase):
             payload={"approved": True},
         )
         self.assertEqual(r2.id, r1.id)
-
-        # Event while terminal / not subscribed
-        r3 = ingest_event(
-            idempotency_key="evt-2",
-            event_type="EXTERNAL_APPROVAL_RECEIVED",
-            task_id=task.id,
-            payload={"approved": True},
-        )
-        self.assertEqual(r3.status, EventReceipt.Status.INAPPLICABLE)
 
     def test_api_create_task(self):
         client = APIClient()
@@ -219,13 +313,18 @@ class MVPAcceptanceTests(TestCase):
                 "data": {
                     "model_name": "api-model",
                     "model_version": "2.0",
-                    "_stub": {"documents_valid": True, "score": 0.88},
+                    "_stub": {
+                        "documents_valid": True,
+                        "score": 0.88,
+                        "status": "ok",
+                        "approved": True,
+                    },
                 },
             },
             format="json",
         )
         self.assertEqual(resp.status_code, 201)
-        self.assertEqual(resp.data["current_state_key"], "Review")
+        self.assertEqual(resp.data["current_state_key"], "Approved")
         self.assertTrue(resp.data.get("display_id", "").startswith("TASK-"))
         self.assertTrue(resp.data.get("title"))
 

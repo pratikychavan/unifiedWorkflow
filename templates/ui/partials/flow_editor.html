@@ -87,6 +87,78 @@
 </div>
 
 <div class="panel">
+  <h2>State input mappings</h2>
+  <p class="muted">
+    For each state, pick the UDF (must match the States table) and map its inputs from
+    <span class="mono">task.data.field</span> or <span class="mono">outputs.State.key</span>.
+    Authored once on the flow — the automated path.
+  </p>
+  <table class="table editable-rows" id="state-input-map-rows">
+    <thead>
+      <tr>
+        <th>State</th>
+        <th>UDF</th>
+        <th>Input name</th>
+        <th>Source path</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in state_input_rows %}
+      <tr class="row-item">
+        <td>
+          <select name="sim_state" class="sim-state" onchange="syncStateInputMapUdf(this)" required>
+            <option value="">— state —</option>
+            {% for s in draft.states %}
+            <option value="{{ s.key }}"
+              data-udf="{% firstof s.udf s.pipeline '' %}"
+              {% if row.state_key == s.key %}selected{% endif %}>{{ s.key }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="sim_udf" class="sim-udf" required>
+            <option value="">— UDF —</option>
+            {% for u in udfs %}
+            <option value="{{ u.key }}" {% if row.udf == u.key %}selected{% endif %}>
+              {{ u.name }} ({{ u.key }})
+            </option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="text" name="sim_name" value="{{ row.name }}" placeholder="model_name" required></td>
+        <td><input type="text" name="sim_source" value="{{ row.source }}" placeholder="task.data.model_name" required></td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% empty %}
+      <tr class="row-item">
+        <td>
+          <select name="sim_state" class="sim-state" onchange="syncStateInputMapUdf(this)">
+            <option value="">— state —</option>
+            {% for s in draft.states %}
+            <option value="{{ s.key }}" data-udf="{% firstof s.udf s.pipeline '' %}">{{ s.key }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="sim_udf" class="sim-udf">
+            <option value="">— UDF —</option>
+            {% for u in udfs %}
+            <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input type="text" name="sim_name" value="" placeholder="model_name"></td>
+        <td><input type="text" name="sim_source" value="" placeholder="task.data.model_name"></td>
+        <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <button type="button" class="btn secondary" onclick="addStateInputMapRow()">Add mapping</button>
+</div>
+
+<div class="panel">
   <h2>Transitions</h2>
   <table class="table editable-rows" id="transition-rows">
     <thead>
@@ -191,6 +263,30 @@
         {% endfor %}
       </select>
     </td>
+    <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
+  </tr>
+</template>
+
+<template id="state-input-map-row-template">
+  <tr class="row-item">
+    <td>
+      <select name="sim_state" class="sim-state" onchange="syncStateInputMapUdf(this)">
+        <option value="">— state —</option>
+        {% for s in draft.states %}
+        <option value="{{ s.key }}" data-udf="{% firstof s.udf s.pipeline '' %}">{{ s.key }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td>
+      <select name="sim_udf" class="sim-udf">
+        <option value="">— UDF —</option>
+        {% for u in udfs %}
+        <option value="{{ u.key }}">{{ u.name }} ({{ u.key }})</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><input type="text" name="sim_name" value="" placeholder="model_name"></td>
+    <td><input type="text" name="sim_source" value="" placeholder="task.data.model_name"></td>
     <td><button type="button" class="btn ghost" onclick="removeRow(this)">Remove</button></td>
   </tr>
 </template>

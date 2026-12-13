@@ -25,7 +25,7 @@ class TenantMiddleware:
                 "/media/",
                 "/health/",
                 "/healthz",
-                # Token-auth SDK; views bind tenant from X-Nimbus-Tenant
+                # Token-auth SDK; views bind tenant from X-Causality-Tenant
                 "/api/warpdrive/",
             ),
         )
