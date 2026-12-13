@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from common.exceptions import ValidationFailedError
-from pipelines.services import declared_udf_output_names
+from runtime.services import declared_udf_output_names
 from tasks.models import TaskHistory, TaskInstance
 
 

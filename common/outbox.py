@@ -1,10 +1,10 @@
 import logging
 from typing import Any
 
-from django.db import transaction
 from django.utils import timezone
 
 from common.models import OutboxMessage
+from tenancy.db import tenant_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def process_pending(limit: int = 50) -> int:
     from common.notifications import deliver_notification
 
     processed = 0
-    with transaction.atomic():
+    with tenant_atomic():
         try:
             qs = (
                 OutboxMessage.objects.select_for_update(skip_locked=True)

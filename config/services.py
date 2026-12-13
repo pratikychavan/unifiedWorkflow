@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from django.db import transaction
 from django.utils import timezone
 
 from common.exceptions import ValidationFailedError
@@ -12,6 +11,7 @@ from config.models import (
     TaskTemplate,
     TaskTemplateVersion,
 )
+from tenancy.db import tenant_atomic_decorator
 
 
 TRANSITION_MODES = {"AUTOMATIC", "HUMAN_REVIEW", "MANUAL_ONLY"}
@@ -135,7 +135,7 @@ def validate_flow_draft(draft: dict) -> dict:
     return draft
 
 
-@transaction.atomic
+@tenant_atomic_decorator
 def publish_template(template: TaskTemplate, user=None) -> TaskTemplateVersion:
     draft = validate_template_draft(template.draft or {})
     latest = template.versions.order_by("-version").first()
@@ -151,7 +151,7 @@ def publish_template(template: TaskTemplate, user=None) -> TaskTemplateVersion:
     return version
 
 
-@transaction.atomic
+@tenant_atomic_decorator
 def publish_flow(flow: GovernanceFlow, user=None) -> GovernanceFlowVersion:
     draft = validate_flow_draft(flow.draft or {})
     latest = flow.versions.order_by("-version").first()

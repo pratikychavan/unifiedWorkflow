@@ -18,6 +18,10 @@ from ui.views.pipelines_ui import (
     udf_create,
     udf_delete,
     udf_detail,
+    udf_ide_publish,
+    udf_ide_start,
+    udf_ide_status,
+    udf_ide_stop,
     udf_list,
 )
 from ui.views.registries_ui import (
@@ -76,6 +80,10 @@ __all__ = [
     "udf_create",
     "udf_detail",
     "udf_delete",
+    "udf_ide_start",
+    "udf_ide_stop",
+    "udf_ide_publish",
+    "udf_ide_status",
     "data_registry_list",
     "data_registry_create",
     "data_registry_detail",

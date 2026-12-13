@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from django.db import transaction
 from django.db.models import F
 
 from common.exceptions import StaleRevisionError, ValidationFailedError
 from common.outbox import enqueue
 from tasks.models import GovernanceHistory, TaskInstance
+from tenancy.db import tenant_atomic
 
 
-@transaction.atomic
 def commit_transition(
     task: TaskInstance,
     *,
@@ -20,6 +19,28 @@ def commit_transition(
     trigger_state_entry: bool = True,
 ) -> TaskInstance:
     """Atomically commit a state transition under optimistic concurrency."""
+    with tenant_atomic():
+        return _commit_transition_locked(
+            task,
+            to_state=to_state,
+            expected_revision=expected_revision,
+            origin=origin,
+            actor=actor,
+            details=details,
+            trigger_state_entry=trigger_state_entry,
+        )
+
+
+def _commit_transition_locked(
+    task: TaskInstance,
+    *,
+    to_state: str,
+    expected_revision: int,
+    origin: str,
+    actor=None,
+    details: dict | None = None,
+    trigger_state_entry: bool = True,
+) -> TaskInstance:
     flow = task.flow_version
     if flow.get_state(to_state) is None:
         raise ValidationFailedError(f"Unknown destination state: {to_state}")

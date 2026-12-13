@@ -14,6 +14,17 @@ from config.views import (
 from events.views import EventIngestView, EventReceiptViewSet
 from executions.views import PipelineExecutionViewSet
 from hitl.views import GovernanceActionViewSet
+from runtime.warpdrive_api import (
+    warpdrive_context,
+    warpdrive_data_asset,
+    warpdrive_data_assets,
+    warpdrive_health,
+    warpdrive_inputs,
+    warpdrive_model_asset,
+    warpdrive_model_assets,
+    warpdrive_outputs,
+    warpdrive_package,
+)
 from tasks.views import TaskInstanceViewSet
 
 router = DefaultRouter()
@@ -34,6 +45,35 @@ urlpatterns = [
     path("ui/", include("ui.urls")),
     path("api/", include(router.urls)),
     path("api/events/", EventIngestView.as_view(), name="event-ingest"),
+    path("api/warpdrive/health/", warpdrive_health, name="warpdrive-health"),
+    path("api/warpdrive/context/", warpdrive_context, name="warpdrive-context"),
+    path("api/warpdrive/inputs/", warpdrive_inputs, name="warpdrive-inputs"),
+    path("api/warpdrive/outputs/", warpdrive_outputs, name="warpdrive-outputs"),
+    path(
+        "api/warpdrive/packages/<slug:key>/",
+        warpdrive_package,
+        name="warpdrive-package",
+    ),
+    path(
+        "api/warpdrive/data-assets/",
+        warpdrive_data_assets,
+        name="warpdrive-data-assets",
+    ),
+    path(
+        "api/warpdrive/data-assets/<slug:key>/",
+        warpdrive_data_asset,
+        name="warpdrive-data-asset",
+    ),
+    path(
+        "api/warpdrive/model-assets/",
+        warpdrive_model_assets,
+        name="warpdrive-model-assets",
+    ),
+    path(
+        "api/warpdrive/model-assets/<slug:key>/",
+        warpdrive_model_asset,
+        name="warpdrive-model-asset",
+    ),
     path("api-auth/", include("rest_framework.urls")),
 ]
 

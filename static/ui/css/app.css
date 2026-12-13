@@ -1039,3 +1039,194 @@ input[type="checkbox"] {
     margin: 1rem auto 2rem;
   }
 }
+
+/* --- Per-UDF code-server panel --- */
+.udf-layout .issue-main {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 10rem);
+}
+
+.ide-panel {
+  border: 1px solid var(--line-strong);
+  background: var(--surface, #fff);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ide-panel-main {
+  margin-top: 0;
+}
+
+.ide-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  background: #f0f5fb;
+}
+
+.ide-toolbar h2 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.ide-toolbar-left,
+.ide-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ide-frame-wrap {
+  flex: 1 1 auto;
+  min-height: min(70vh, 720px);
+  height: min(70vh, 720px);
+  background: #1e1e1e;
+}
+
+.udf-layout .udf-side {
+  flex: 0 0 320px;
+  width: 320px;
+  max-width: 320px;
+}
+
+.udf-meta-form {
+  overflow: visible;
+}
+
+.udf-meta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem 0.35rem;
+}
+
+.udf-meta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.udf-meta-field > span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.udf-meta-form .meta-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f8fbff;
+  color: var(--ink);
+  box-sizing: border-box;
+}
+
+.udf-meta-form textarea.meta-input {
+  resize: vertical;
+  min-height: 4.5rem;
+  font-family: inherit;
+  font-size: 0.86rem;
+}
+
+.udf-meta-form input.meta-input[readonly] {
+  background: #eef2f7;
+  color: var(--slate);
+}
+
+.udf-meta-readonly {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.udf-meta-actions {
+  padding: 0.85rem 1rem 1rem;
+  border-top: 1px solid var(--line);
+  margin-top: 0.5rem;
+}
+
+.udf-meta-actions .btn {
+  width: 100%;
+}
+
+.ide-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #1e1e1e;
+}
+
+.ide-placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #9aa8b8;
+  padding: 2rem;
+  text-align: center;
+}
+
+.ide-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  background: #0f1c2e;
+}
+
+.ide-modal[hidden] {
+  display: none !important;
+}
+
+.ide-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1rem;
+  background: #152536;
+  color: #f3f6f9;
+  border-bottom: 1px solid #2a3b4f;
+}
+
+.ide-modal-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.ide-modal-body .ide-iframe {
+  height: 100%;
+}
+
+body.ide-modal-open {
+  overflow: hidden;
+}

@@ -2,11 +2,14 @@ from django.db import migrations
 
 
 def backfill_display_ids(apps, schema_editor):
+    db_alias = schema_editor.connection.alias
     TaskInstance = apps.get_model("tasks", "TaskInstance")
     TaskNumberSequence = apps.get_model("tasks", "TaskNumberSequence")
-    seq, _ = TaskNumberSequence.objects.get_or_create(pk=1, defaults={"last_value": 0})
+    seq, _ = TaskNumberSequence.objects.db_manager(db_alias).get_or_create(
+        pk=1, defaults={"last_value": 0}
+    )
     n = seq.last_value
-    for task in TaskInstance.objects.order_by("created_at"):
+    for task in TaskInstance.objects.using(db_alias).order_by("created_at"):
         if task.display_id and task.task_number:
             n = max(n, task.task_number)
             continue

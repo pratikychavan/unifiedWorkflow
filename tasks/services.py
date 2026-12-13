@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from django.db import transaction
 from django.db.models import F
 
 from common.exceptions import ValidationFailedError
@@ -11,10 +10,11 @@ from config.models import GovernanceFlowVersion, TaskTemplateVersion
 from executions.services import maybe_run_state_pipeline
 from tasks.models import GovernanceHistory, TaskHistory, TaskInstance, TaskNumberSequence
 from tasks.transitions import commit_transition
+from tenancy.db import tenant_atomic
 
 
 def allocate_task_number() -> tuple[int, str]:
-    """Return (task_number, display_id) under row lock."""
+    """Return (task_number, display_id) under row lock (caller must be in tenant_atomic)."""
     seq, _ = TaskNumberSequence.objects.select_for_update().get_or_create(
         pk=1, defaults={"last_value": 0}
     )
@@ -53,7 +53,6 @@ def _validate_task_data(template_snapshot: dict, data: dict) -> dict:
     return {k: v for k, v in data.items() if k in allowed}
 
 
-@transaction.atomic
 def create_task(
     *,
     template_version: TaskTemplateVersion,
@@ -69,56 +68,56 @@ def create_task(
     if not initial:
         raise ValidationFailedError("Flow version has no initial_state")
 
-    task_number, display_id = allocate_task_number()
-    resolved_title = (title or "").strip() or default_task_title(
-        template_version, validated
-    )
-    reporter = user if getattr(user, "is_authenticated", False) else None
-    if assignee is None:
-        assignee = reporter
+    with tenant_atomic():
+        task_number, display_id = allocate_task_number()
+        resolved_title = (title or "").strip() or default_task_title(
+            template_version, validated
+        )
+        reporter = user if getattr(user, "is_authenticated", False) else None
+        if assignee is None:
+            assignee = reporter
 
-    task = TaskInstance.objects.create(
-        task_number=task_number,
-        display_id=display_id,
-        title=resolved_title,
-        template_version=template_version,
-        flow_version=flow_version,
-        data=validated,
-        current_state_key=initial,
-        state_revision=1,
-        created_by=reporter,
-        assignee=assignee,
-    )
-    TaskHistory.objects.create(
-        task=task,
-        change_type="CREATED",
-        after={
-            "data": validated,
-            "state": initial,
-            "title": resolved_title,
-            "assignee_id": str(assignee.id) if assignee else None,
-            "reporter_id": str(reporter.id) if reporter else None,
-        },
-        actor=reporter,
-    )
-    GovernanceHistory.objects.create(
-        task=task,
-        from_state="",
-        to_state=initial,
-        resulting_revision=1,
-        outcome=GovernanceHistory.Outcome.TRANSITIONED,
-        origin="task.create",
-        actor=user if getattr(user, "is_authenticated", False) else None,
-        details={"initial": True},
-    )
+        task = TaskInstance.objects.create(
+            task_number=task_number,
+            display_id=display_id,
+            title=resolved_title,
+            template_version=template_version,
+            flow_version=flow_version,
+            data=validated,
+            current_state_key=initial,
+            state_revision=1,
+            created_by=reporter,
+            assignee=assignee,
+        )
+        TaskHistory.objects.create(
+            task=task,
+            change_type="CREATED",
+            after={
+                "data": validated,
+                "state": initial,
+                "title": resolved_title,
+                "assignee_id": str(assignee.id) if assignee else None,
+                "reporter_id": str(reporter.id) if reporter else None,
+            },
+            actor=reporter,
+        )
+        GovernanceHistory.objects.create(
+            task=task,
+            from_state="",
+            to_state=initial,
+            resulting_revision=1,
+            outcome=GovernanceHistory.Outcome.TRANSITIONED,
+            origin="task.create",
+            actor=user if getattr(user, "is_authenticated", False) else None,
+            details={"initial": True},
+        )
 
-    apply_state_role_assignment(task, actor=reporter)
-    maybe_run_state_pipeline(task, trigger_source="STATE_ENTRY", actor=user)
-    task.refresh_from_db()
-    return task
+        apply_state_role_assignment(task, actor=reporter)
+        maybe_run_state_pipeline(task, trigger_source="STATE_ENTRY", actor=user)
+        task.refresh_from_db()
+        return task
 
 
-@transaction.atomic
 def assign_task(task: TaskInstance, *, assignee, user=None) -> TaskInstance:
     before = {"assignee_id": str(task.assignee_id) if task.assignee_id else None}
     task.assignee = assignee
@@ -154,7 +153,6 @@ def apply_state_role_assignment(task: TaskInstance, *, actor=None) -> TaskInstan
     return assign_task(task, assignee=assignee, user=actor)
 
 
-@transaction.atomic
 def patch_task_data(task: TaskInstance, data: dict, *, user=None) -> TaskInstance:
     if task.is_terminal:
         raise ValidationFailedError("Cannot modify data on a terminal task")

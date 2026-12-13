@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nimbus-warpdrive"
+version = "0.1.0"
+description = "Nimbus UDF SDK: talk to the web app, load platform data, save_outputs"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+http = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["warpdrive*"]

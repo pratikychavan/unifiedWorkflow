@@ -16,7 +16,7 @@ from common.rbac import (
 )
 from config.models import GovernanceFlow, TaskTemplate, TemplateFlowLink
 from config.services import publish_flow, publish_template, validate_flow_draft, validate_template_draft
-from pipelines.models import UserDefinedFunction
+from runtime.models import UdfPackage
 from ui.forms import FlowMetaForm, LinkForm, TemplateMetaForm
 from ui.helpers import handle_domain_error
 from ui.schema_forms import (
@@ -240,7 +240,7 @@ def flow_create(request):
             "assign_roles": ALL_ROLES,
             "existing_states_json": json.dumps(draft.get("states", [])),
             "existing_transitions_json": json.dumps(draft.get("transitions", [])),
-            "udfs": UserDefinedFunction.objects.all(),
+            "udfs": UdfPackage.objects.all(),
             "mode": "create",
             "nav": "flows",
             "can_manage": True,
@@ -290,7 +290,7 @@ def flow_detail(request, flow_id):
             "assign_roles": ALL_ROLES,
             "existing_states_json": json.dumps(draft.get("states", [])),
             "existing_transitions_json": json.dumps(draft.get("transitions", [])),
-            "udfs": UserDefinedFunction.objects.all(),
+            "udfs": UdfPackage.objects.all(),
             "versions": versions,
             "nav": "flows",
             "can_manage": can_manage,

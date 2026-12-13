@@ -2,7 +2,7 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: governance
+      POSTGRES_DB: governance_shared
       POSTGRES_USER: governance
       POSTGRES_PASSWORD: governance
     ports:
@@ -10,44 +10,104 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U governance -d governance"]
+      test: ["CMD-SHELL", "pg_isready -U governance -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  # code-server + Python (built image used by per-UDF IDE containers)
+  ide-base:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.codeserver
+    image: nimbus-code-server:4.96.4-py
+    profiles: ["build-ide"]
+
+  # JupyterHub-style dynamic reverse proxy (host routing).
+  # Routes: ide-<tenant>-<pkg>.localhost → per-UDF code-server container.
+  ide-proxy:
+    image: jupyterhub/configurable-http-proxy:4.6.3
+    environment:
+      CONFIGPROXY_AUTH_TOKEN: nimbus-chp-token
+    command:
+      - configurable-http-proxy
+      - --ip=0.0.0.0
+      - --port=8080
+      - --api-ip=0.0.0.0
+      - --api-port=8001
+      - --host-routing
+      - --log-level=info
+    expose:
+      - "8080"
+      - "8001"
+
+  # Single public entry: UI + IDE share port 8000 (same-site iframe).
+  edge:
+    image: nginx:1.27-alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./docker/edge-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - web
+      - ide-proxy
+
   web:
     build: .
     command: >
-      sh -c "python manage.py migrate &&
-             python manage.py seed_demo &&
+      sh -c "python manage.py ensure_shared_database &&
+             python manage.py migrate tenancy --database=shared &&
+             python manage.py provision_tenant --slug demo --domain demo.localhost --seed &&
              python manage.py runserver 0.0.0.0:8000"
     working_dir: /app
     volumes:
-      # Bind-mount host project so edits show up without rebuild
       - type: bind
         source: .
         target: /app
-    ports:
-      - "8000:8000"
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "8000"
     environment:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: dev-secret-change-me
+      DJANGO_ALLOWED_HOSTS: "*"
+      DJANGO_CSRF_TRUSTED_ORIGINS: "http://localhost:8000,http://127.0.0.1:8000,http://demo.localhost:8000,http://*.localhost:8000"
+      MULTI_TENANT: "1"
       POSTGRES_HOST: db
-      POSTGRES_DB: governance
+      POSTGRES_DB: governance_shared
       POSTGRES_USER: governance
       POSTGRES_PASSWORD: governance
       POSTGRES_PORT: "5432"
       PYTHONDONTWRITEBYTECODE: "1"
-      # Docker Desktop (Windows/macOS): force polling so runserver sees host file changes
       WATCHFILES_FORCE_POLLING: "true"
       WATCHDOG_USE_POLLING: "true"
+      GITSERVER_ENABLED: "1"
+      CODE_SERVER_ENABLED: "1"
+      CODE_SERVER_IMAGE: nimbus-code-server:4.96.4-py
+      CODE_SERVER_DOCKER_NETWORK: unifiedworkflow_default
+      CODE_SERVER_WORKSPACES_HOST_PATH: ${PWD}/media/workspaces
+      GIT_REPOS_HOST_PATH: ${PWD}/media/git
+      CODE_SERVER_PUBLIC_HOST: http://demo.localhost:8000
+      NIMBUS_PUBLIC_PORT: "8000"
+      CODE_SERVER_AUTH: none
+      CODE_SERVER_DEFAULT_PASSWORD: nimbus
+      CHP_API_URL: http://ide-proxy:8001
+      CHP_API_TOKEN: nimbus-chp-token
+      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      WARPDRIVE_ROOT: /app/warpdrive
+      WARPDRIVE_HOST_PATH: ${PWD}/warpdrive
+      NIMBUS_API_URL: http://web:8000
     depends_on:
       db:
         condition: service_healthy
+      ide-proxy:
+        condition: service_started
 
   worker:
     build: .
-    command: python manage.py process_outbox --loop
+    command: >
+      sh -c "python manage.py ensure_shared_database &&
+             python manage.py process_outbox --loop"
     working_dir: /app
     volumes:
       - type: bind
@@ -56,18 +116,86 @@ services:
     environment:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: dev-secret-change-me
+      DJANGO_ALLOWED_HOSTS: "*"
+      MULTI_TENANT: "1"
       POSTGRES_HOST: db
-      POSTGRES_DB: governance
+      POSTGRES_DB: governance_shared
       POSTGRES_USER: governance
       POSTGRES_PASSWORD: governance
       POSTGRES_PORT: "5432"
       PYTHONDONTWRITEBYTECODE: "1"
-      WATCHFILES_FORCE_POLLING: "true"
-      WATCHDOG_USE_POLLING: "true"
+      GITSERVER_ENABLED: "1"
     depends_on:
       db:
         condition: service_healthy
       web:
+        condition: service_started
+
+  runtime_worker:
+    build: .
+    command: >
+      sh -c "python manage.py ensure_shared_database &&
+             python manage.py runtime_worker --loop"
+    working_dir: /app
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: dev-secret-change-me
+      DJANGO_ALLOWED_HOSTS: "*"
+      MULTI_TENANT: "1"
+      POSTGRES_HOST: db
+      POSTGRES_DB: governance_shared
+      POSTGRES_USER: governance
+      POSTGRES_PASSWORD: governance
+      POSTGRES_PORT: "5432"
+      PYTHONDONTWRITEBYTECODE: "1"
+      GITSERVER_ENABLED: "1"
+      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      WARPDRIVE_ROOT: /app/warpdrive
+      NIMBUS_API_URL: http://web:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  ide_reaper:
+    build: .
+    command: >
+      sh -c "python manage.py ensure_shared_database &&
+             python manage.py ide_reaper --loop"
+    working_dir: /app
+    volumes:
+      - type: bind
+        source: .
+        target: /app
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: dev-secret-change-me
+      MULTI_TENANT: "1"
+      POSTGRES_HOST: db
+      POSTGRES_DB: governance_shared
+      POSTGRES_USER: governance
+      POSTGRES_PASSWORD: governance
+      POSTGRES_PORT: "5432"
+      CODE_SERVER_ENABLED: "1"
+      CODE_SERVER_DOCKER_NETWORK: unifiedworkflow_default
+      CHP_API_URL: http://ide-proxy:8001
+      CHP_API_TOKEN: nimbus-chp-token
+      WARPDRIVE_TOKEN: nimbus-warpdrive-dev
+      WARPDRIVE_ROOT: /app/warpdrive
+      WARPDRIVE_HOST_PATH: ${PWD}/warpdrive
+      NIMBUS_API_URL: http://web:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+      ide-proxy:
         condition: service_started
 
 volumes:

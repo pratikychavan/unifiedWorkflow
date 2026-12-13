@@ -16,7 +16,7 @@ from config.models import (
 )
 from executions.models import PipelineExecution
 from executions.services import flow_state_udf_key, retry_execution, start_pipeline_execution
-from pipelines.models import UserDefinedFunction
+from runtime.models import UdfPackage
 from tasks.bindings import (
     OPERATORS,
     binding_source_options,
@@ -327,7 +327,7 @@ def task_detail(request, task_id):
             "field_defs": field_defs,
             "diagram": diagram,
             "history_kind": request.GET.get("history", "governance"),
-            "udfs": UserDefinedFunction.objects.all(),
+            "udfs": UdfPackage.objects.all(),
             "binding": binding,
             "udf_key": udf_key,
             "flow_udf": flow_state_udf_key(state_cfg),

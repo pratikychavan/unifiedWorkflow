@@ -5,7 +5,7 @@ from config.management.commands.seed_demo import DEMO_FLOW_DRAFT, DEMO_TEMPLATE_
 from config.models import GovernanceFlow, TaskTemplate, TemplateFlowLink
 from config.services import publish_flow, publish_template
 from executions.services import start_pipeline_execution
-from pipelines.models import UserDefinedFunction
+from runtime.models import UdfPackage
 from tasks.bindings import set_state_binding
 from tasks.services import create_task
 
@@ -29,7 +29,7 @@ class TaskBindingTests(TestCase):
         self.tv = publish_template(self.template)
         self.fv = publish_flow(self.flow)
 
-        UserDefinedFunction.objects.create(
+        UdfPackage.objects.create(
             key="document_validation",
             name="Validate",
             outputs=[
@@ -81,7 +81,7 @@ class TaskBindingTests(TestCase):
         self.assertNotEqual(task.current_state_key, "Submitted")
 
     def test_input_mapping_from_prior_state_outputs(self):
-        UserDefinedFunction.objects.create(
+        UdfPackage.objects.create(
             key="model_assessment",
             name="Assess",
             outputs=[

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db import transaction
 
 from common.outbox import enqueue
 from decisions.engine import build_eval_context, classify_transitions
@@ -85,7 +84,9 @@ def evaluate_and_act(
 
     if reviews and auto_create_actions:
         created = []
-        with transaction.atomic():
+        from tenancy.db import tenant_atomic
+
+        with tenant_atomic():
             for tr in reviews:
                 review_cfg = tr.get("review_configuration") or {}
                 title = review_cfg.get("title") or f"Review transition {tr.get('key')}"

@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from django.db import transaction
-
 from common.exceptions import ValidationFailedError
 from events.models import EventHistory, EventReceipt
 from executions.services import start_pipeline_execution
 from decisions.services import evaluate_and_act
 from tasks.models import TaskInstance
+from tenancy.db import tenant_atomic_decorator
 
 
-@transaction.atomic
+@tenant_atomic_decorator
 def ingest_event(
     *,
     idempotency_key: str,

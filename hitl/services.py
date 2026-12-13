@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -9,9 +8,10 @@ from common.outbox import enqueue
 from hitl.models import GovernanceAction
 from tasks.models import GovernanceHistory, TaskInstance
 from tasks.transitions import commit_transition
+from tenancy.db import tenant_atomic_decorator
 
 
-@transaction.atomic
+@tenant_atomic_decorator
 def reassign_action(action: GovernanceAction, assignee, *, actor=None) -> GovernanceAction:
     if action.status != GovernanceAction.Status.OPEN:
         raise ValidationFailedError("Only open actions can be reassigned")
@@ -31,7 +31,7 @@ def reassign_action(action: GovernanceAction, assignee, *, actor=None) -> Govern
     return action
 
 
-@transaction.atomic
+@tenant_atomic_decorator
 def submit_decision(
     action: GovernanceAction,
     *,

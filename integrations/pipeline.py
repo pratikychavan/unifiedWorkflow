@@ -25,10 +25,7 @@ class PipelineClient(Protocol):
 
 
 class StubPipelineClient:
-    """Stub executor that materializes outputs declared on a UDF.
-
-    `pipeline_ref` is treated as a UDF key.
-    """
+    """Test/dev stub — materializes optional declared outputs on a UdfPackage."""
 
     def execute(
         self,
@@ -43,14 +40,14 @@ class StubPipelineClient:
                 success=False, outputs={}, error=stub.get("error", "stub failure")
             )
 
-        from pipelines.models import UserDefinedFunction
-        from pipelines.services import build_udf_outputs
+        from runtime.models import UdfPackage
+        from runtime.stub_outputs import build_package_outputs
 
         udf_ref = pipeline_ref or ""
-        udf = UserDefinedFunction.objects.filter(key=udf_ref).first()
-        outputs = build_udf_outputs(udf, udf_ref, stub=stub)
+        package = UdfPackage.objects.filter(key=udf_ref).first()
+        outputs = build_package_outputs(package, udf_ref, stub=stub)
 
-        if udf is None and stub.get("outputs") is None:
+        if package is None and stub.get("outputs") is None:
             outputs.setdefault(
                 "echo", {k: v for k, v in (inputs or {}).items() if k != "_stub"}
             )

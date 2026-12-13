@@ -1,10 +1,11 @@
 {% extends "ui/base.html" %}
 {% block title %}{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %} · Nimbus{% endblock %}
+{% block workspace_class %}{% if mode == "edit" %}workspace-issue{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>{% if mode == "create" %}New UDF{% else %}{{ udf.name }}{% endif %}</h1>
-    <p>UDF registry entry — stub execution for governance workflows.</p>
+    <h1>{% if mode == "create" %}New UDF package{% else %}{{ udf.name }}{% endif %}</h1>
+    <p>{% if mode == "create" %}Create a package, then edit it in the IDE.{% else %}Git is the source of truth. Edit in the IDE, then Publish.{% endif %}</p>
   </div>
   <div class="actions-row">
     <a class="btn secondary" href="{% url 'ui:udf_list' %}">All UDFs</a>
@@ -17,26 +18,166 @@
   </div>
 </div>
 
-<form method="post">
+{% if mode == "create" %}
+<form method="post" id="udf-meta-form">
   {% csrf_token %}
   <label>Key (slug)</label>
-  <input type="text" name="key" value="{{ udf.key|default:'' }}" required placeholder="validate_documents">
+  <input type="text" name="key" value="" required placeholder="validate_documents">
   <label>Name</label>
-  <input type="text" name="name" value="{{ udf.name|default:'' }}" required>
+  <input type="text" name="name" value="" required>
   <label>Language</label>
-  <input type="text" name="language" value="{{ udf.language|default:'python' }}">
+  <input type="text" name="language" value="python">
+  <label>Entrypoint</label>
+  <input type="text" name="entrypoint" value="main.py">
+  <label>Git ref</label>
+  <input type="text" name="git_ref" value="main">
   <label>Description</label>
-  <textarea name="description" rows="2">{{ udf.description|default:'' }}</textarea>
-  <label>Placeholder code</label>
-  <textarea name="placeholder_code" rows="10" class="mono">{{ udf.placeholder_code|default:'# Placeholder UDF\ndef run(inputs):\n    return {}' }}</textarea>
-
-  <div class="panel">
-    <h2>Declared outputs</h2>
-    {% include "ui/partials/output_rows.html" with outputs=outputs media_choices=media_choices %}
-  </div>
-
+  <textarea name="description" rows="2"></textarea>
+  <label>Initial source (seeded into git on create)</label>
+  <textarea name="source_code" rows="10" class="mono">{{ default_source }}</textarea>
   <div class="form-actions">
-    <button class="btn" type="submit">{% if mode == "create" %}Create{% else %}Save{% endif %}</button>
+    <button class="btn" type="submit">Create</button>
   </div>
 </form>
+{% else %}
+<div class="issue-layout udf-layout">
+  <div class="issue-main">
+    {% if ide_enabled %}
+    <section class="ide-panel ide-panel-main" id="ide-panel">
+      <div class="ide-toolbar">
+        <div class="ide-toolbar-left">
+          <h2>IDE</h2>
+          <span class="badge" id="ide-status-badge">{% if ide_session %}{{ ide_session.status }}{% else %}STOPPED{% endif %}</span>
+          {% if ide_password and ide_password != "(auth disabled)" %}
+          <span class="muted mono">password: {{ ide_password }}</span>
+          {% elif ide_session %}
+          <span class="muted">No login required</span>
+          {% endif %}
+        </div>
+        <div class="ide-toolbar-right actions-row">
+          {% if not ide_session or ide_session.status != "RUNNING" %}
+          <form method="post" action="{% url 'ui:udf_ide_start' udf.id %}">{% csrf_token %}<button class="btn" type="submit">Start IDE</button></form>
+          {% else %}
+          <form method="post" action="{% url 'ui:udf_ide_stop' udf.id %}">{% csrf_token %}<button class="btn secondary" type="submit">Stop</button></form>
+          <button type="button" class="btn secondary" id="ide-expand-btn">Expand</button>
+          {% endif %}
+          <form method="post" action="{% url 'ui:udf_ide_publish' udf.id %}">{% csrf_token %}<button class="btn" type="submit">Publish to git</button></form>
+        </div>
+      </div>
+      <div class="ide-frame-wrap" id="ide-frame-home">
+        {% if ide_url %}
+        <iframe id="ide-iframe" class="ide-iframe" src="{{ ide_url }}" title="UDF IDE" allow="clipboard-read; clipboard-write"></iframe>
+        {% else %}
+        <div class="ide-placeholder" id="ide-placeholder">
+          <p>Start the IDE to edit this package in VS Code (code-server).</p>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <div class="ide-modal" id="ide-modal" hidden>
+      <div class="ide-modal-bar">
+        <strong>{{ udf.name }} — IDE</strong>
+        <div class="actions-row">
+          <form method="post" action="{% url 'ui:udf_ide_publish' udf.id %}">{% csrf_token %}<button class="btn" type="submit">Publish</button></form>
+          <button type="button" class="btn secondary" id="ide-collapse-btn">Collapse</button>
+        </div>
+      </div>
+      <div class="ide-modal-body" id="ide-modal-body"></div>
+    </div>
+    {% else %}
+    <div class="panel">
+      <p class="muted">IDE is disabled.</p>
+    </div>
+    {% endif %}
+
+    {% if ide_preview_outputs %}
+    <div class="panel ide-preview-outputs">
+      <h2>Last warpdrive outputs</h2>
+      <pre class="mono">{{ ide_preview_outputs }}</pre>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="issue-side udf-side">
+    <form method="post" id="udf-meta-form" class="details-panel udf-meta-form">
+      {% csrf_token %}
+      <input type="hidden" name="source_code" value="{{ udf.source_code|default:'' }}">
+      <h2>Details</h2>
+      <div class="udf-meta-body">
+        <label class="udf-meta-field">
+          <span>Key</span>
+          <input type="text" name="key" value="{{ udf.key }}" required readonly class="meta-input mono">
+        </label>
+        <label class="udf-meta-field">
+          <span>Name</span>
+          <input type="text" name="name" value="{{ udf.name }}" required class="meta-input">
+        </label>
+        <label class="udf-meta-field">
+          <span>Language</span>
+          <input type="text" name="language" value="{{ udf.language|default:'python' }}" class="meta-input">
+        </label>
+        <label class="udf-meta-field">
+          <span>Entrypoint</span>
+          <input type="text" name="entrypoint" value="{{ udf.entrypoint|default:'main.py' }}" class="meta-input mono">
+        </label>
+        <label class="udf-meta-field">
+          <span>Git ref</span>
+          <input type="text" name="git_ref" value="{{ udf.git_ref|default:'main' }}" class="meta-input mono">
+        </label>
+        <label class="udf-meta-field">
+          <span>Description</span>
+          <textarea name="description" rows="3" class="meta-input">{{ udf.description|default:'' }}</textarea>
+        </label>
+        {% if udf.git_url %}
+        <div class="udf-meta-field">
+          <span>Remote</span>
+          <div class="mono meta-sub udf-meta-readonly">{{ udf.git_url }}</div>
+        </div>
+        {% endif %}
+        {% if git_head %}
+        <div class="udf-meta-field">
+          <span>HEAD</span>
+          <div class="mono udf-meta-readonly">{{ git_head }}</div>
+        </div>
+        {% endif %}
+      </div>
+      <div class="udf-meta-actions">
+        <button class="btn" type="submit">Save metadata</button>
+      </div>
+    </form>
+  </aside>
+</div>
+
+{% if ide_enabled %}
+<script>
+(function () {
+  const expandBtn = document.getElementById("ide-expand-btn");
+  const collapseBtn = document.getElementById("ide-collapse-btn");
+  const modal = document.getElementById("ide-modal");
+  const home = document.getElementById("ide-frame-home");
+  const modalBody = document.getElementById("ide-modal-body");
+  function frame() { return document.getElementById("ide-iframe"); }
+  if (expandBtn) {
+    expandBtn.addEventListener("click", function () {
+      const f = frame();
+      if (!f || !modal || !modalBody) return;
+      modalBody.appendChild(f);
+      modal.hidden = false;
+      document.body.classList.add("ide-modal-open");
+    });
+  }
+  if (collapseBtn) {
+    collapseBtn.addEventListener("click", function () {
+      const f = frame();
+      if (!f || !modal || !home) return;
+      home.appendChild(f);
+      modal.hidden = true;
+      document.body.classList.remove("ide-modal-open");
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endif %}
 {% endblock %}
